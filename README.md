@@ -1,14 +1,6 @@
 # Steam Achievement Uploader
 
-## The problem
-In order to configure Achievements for their Steam games, developers need to interact with the below UI on the Steam Partner page:<br>
-
-![](doc/partner-screenshot.jpg)<br>
-*Screenshot from https://partner.steamgames.com/apps/achievements/*
-
-Achievements need to be entered manually, one at a time, requiring several clicks per achievement. For games with a large number of achievements, this is a tedious process. Additionally, the "Unachieved" icon for a game is nearly always implemented as a desaturated version of the "Achieved" icon, and yet both must be uploaded.
-
-This repo presents a C# solution containing tools for Steam app developers to automate their achievement configuration.
+Steamworks supports bulk achievement imports and exports. This repository provides tools for Steam app developers who want to turn local achievement data and artwork into files for Steamworks.
 
 ## Projects
 
@@ -42,7 +34,15 @@ See the [AchievementUploader README](AchievementUploader/README.md) for detailed
 
 ## Achievement Sets
 
-Use the [Achievement Sets guide](AchievementUploader/README.md#achievement-sets) to prepare a bulk import with set assignments.
+Steamworks groups achievements into sets for the base game, DLC or other content. Create each custom set in **Manage Achievements** before importing its achievements.
+
+![Steamworks guide excerpt showing where to create and name a set](doc/steamworks-creating-a-set.jpg)
+
+Use the existing set ID in the definitions CSV's `setid` column. Leave the column blank for base-game achievements.
+
+![Steamworks guide excerpt showing the setid column in Achievement Definitions CSV](doc/steamworks-set-id-csv.jpg)
+
+Screenshots from [Valve's Steamworks achievement guide](https://partner.steamgames.com/doc/features/achievements/ach_guide#20). The [Achievement Sets guide](AchievementUploader/README.md#achievement-sets) shows how to prepare import files from this repository's CSV format. See the [Steamworks workflow comparison](doc/steamworks-achievement-workflow.md) for when to use each workflow.
 
 ## Sample data
 
