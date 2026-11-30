@@ -15,20 +15,30 @@ public class CsvParser
             Separator = ',',
         });
 
+        var hasSetId = csv.TryGetFieldIndex("setid", out var setColumn);
+        if (hasSetId && setColumn < 4)
+        {
+            throw new InvalidDataException("Put setid after the first four achievement columns.");
+        }
+
+        // setid is an optional named column and does not take the place of a positional stat field.
+        int StatColumn(int index) => hasSetId && setColumn <= index ? index + 1 : index;
         var achievements = new List<Achievement>();
         while (csv.Read())
         {
             cancellationToken.ThrowIfCancellationRequested();
             var hidden = csv.GetString(3).Trim();
+            var setId = hasSetId ? csv.GetString(setColumn).Trim() : string.Empty;
             achievements.Add(new Achievement
             {
                 Id = csv.GetString(0),
                 DisplayName = csv.GetString(1),
                 Description = csv.GetString(2),
                 Hidden = hidden.Equals("true", StringComparison.OrdinalIgnoreCase) || hidden == "1",
-                LinkedStat = csv.GetString(4),
-                MinStatValue = ReadStatValue(csv, 5),
-                MaxStatValue = ReadStatValue(csv, 6),
+                SteamSetId = setId.Length == 0 ? null : setId,
+                LinkedStat = csv.GetString(StatColumn(4)),
+                MinStatValue = ReadStatValue(csv, StatColumn(5)),
+                MaxStatValue = ReadStatValue(csv, StatColumn(6)),
             });
         }
 

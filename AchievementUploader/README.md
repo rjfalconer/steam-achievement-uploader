@@ -18,7 +18,7 @@ A C# command-line tool that automates the process of defining achievements for S
    dotnet build
    ```
 
-## Usage
+## Direct upload
 
 ```bash
 dotnet run -- --csv <csv-file> --images <images-directory> --session-id <session-id> --steam-login-secure <steam-login> --app-id <app-id> [--generate-images]

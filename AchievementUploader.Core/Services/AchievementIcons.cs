@@ -11,6 +11,15 @@ public static class AchievementIcons
         WriteIcon(image, destination);
     }
 
+    public static void WriteSteamworksPng(string source, string destination)
+    {
+        using var image = new MagickImage(source);
+        image.AutoOrient();
+        image.Resize(256, 256);
+        image.Extent(256, 256, Gravity.Center, MagickColors.Transparent);
+        WriteIcon(image, destination);
+    }
+
     private static void WriteIcon(MagickImage image, string destination)
     {
         var temporaryPath = Path.Combine(

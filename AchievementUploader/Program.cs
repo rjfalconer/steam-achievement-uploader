@@ -70,6 +70,7 @@ internal class Program
             cancellationToken)
         );
 
+        rootCommand.Subcommands.Add(PrepareCommand.Create());
         return await rootCommand.Parse(args).InvokeAsync();
     }
 
