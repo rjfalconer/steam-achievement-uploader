@@ -1,6 +1,3 @@
-using System.Reflection;
-using System.Runtime.Serialization;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace AchievementUploader.Models;
@@ -65,7 +62,7 @@ public class ProgressDetailsStat
     [JsonPropertyName("operation")]
     public string Operation { get; set; } = "statvalue";
     [JsonPropertyName("operand1")]
-    public string Stat { get; set; }
+    public string? Stat { get; set; }
 }
 
 public class DisplayNameObject
