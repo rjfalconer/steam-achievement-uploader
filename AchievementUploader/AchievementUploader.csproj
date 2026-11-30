@@ -13,4 +13,8 @@
     <PackageReference Include="System.CommandLine" Version="3.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="AchievementUploader.Test" />
+  </ItemGroup>
+
 </Project>

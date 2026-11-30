@@ -1,8 +1,8 @@
-using System.Diagnostics;
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using AchievementUploader.Models;
 
@@ -10,177 +10,141 @@ namespace AchievementUploader.Services;
 
 public class SteamApiClient : IDisposable
 {
+    private static readonly JsonSerializerOptions SnakeCaseJson = CreateJsonOptions(JsonNamingPolicy.SnakeCaseLower);
+    private static readonly JsonSerializerOptions CamelCaseJson = CreateJsonOptions(JsonNamingPolicy.CamelCase);
     private readonly HttpClient _httpClient;
     private readonly SteamSession _session;
 
     public SteamApiClient(SteamSession session)
+        : this(session, new HttpClientHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            AllowAutoRedirect = false,
+            UseCookies = false,
+        })
     {
-        _session = session;
-        _httpClient = new HttpClient();
-
-        SetupHttpClient();
     }
 
-    private void SetupHttpClient()
+    internal SteamApiClient(SteamSession session, HttpMessageHandler handler)
     {
-        _httpClient.DefaultRequestHeaders.Add("Accept", "application/json");
-        _httpClient.DefaultRequestHeaders.Add("Origin", "https://partner.steamgames.com");
-        _httpClient.DefaultRequestHeaders.Add("Sec-Fetch-Site", "same-origin");
-        _httpClient.DefaultRequestHeaders.Add("Sec-Fetch-Mode", "cors");
-        _httpClient.DefaultRequestHeaders.Add("Sec-Fetch-Dest", "empty");
-        _httpClient.DefaultRequestHeaders.Add("Referer", $"https://partner.steamgames.com/apps/achievements/{_session.AppId}");
-        _httpClient.DefaultRequestHeaders.Add("Accept-Encoding", "gzip, deflate, br, zstd");
+        if (!uint.TryParse(session.AppId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) || appId == 0)
+        {
+            throw new ArgumentException("A Steam app ID must be a positive integer.", nameof(session));
+        }
 
-        var cookieValue = $"sessionid={_session.SessionId}; steamLoginSecure={Uri.EscapeDataString(_session.SteamLoginSecure)}";
-        _httpClient.DefaultRequestHeaders.Add("Cookie", cookieValue);
+        _session = session;
+        _httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://partner.steamgames.com") };
+        var headers = _httpClient.DefaultRequestHeaders;
+        headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        headers.Add("Origin", "https://partner.steamgames.com");
+        headers.Add("Sec-Fetch-Site", "same-origin");
+        headers.Add("Sec-Fetch-Mode", "cors");
+        headers.Add("Sec-Fetch-Dest", "empty");
+        headers.Referrer = new Uri(_httpClient.BaseAddress, $"apps/achievements/{session.AppId}");
+        headers.Add("Cookie", $"sessionid={session.SessionId}; steamLoginSecure={Uri.EscapeDataString(session.SteamLoginSecure)}");
     }
 
     public record AchievementSummary(int StatId, int BitId, string ApiName);
 
-    private record CreateAchievementResponse(AchievementSummary achievement, int success);
-    public async Task<AchievementSummary> CreateNewAchievementAsync()
+    private record CreateAchievementResponse(AchievementSummary? Achievement, int Success);
+
+    private record FetchAchievementsResponse(List<AchievementDetails>? Achievements);
+
+    public async Task<AchievementSummary> CreateNewAchievementAsync(CancellationToken cancellationToken = default)
     {
-        var url = $"https://partner.steamgames.com/apps/newachievement/{_session.AppId}";
-        var content = new StringContent($"sessionid={_session.SessionId}", Encoding.UTF8, "application/x-www-form-urlencoded");
-
-        var options = new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-            NumberHandling = JsonNumberHandling.AllowReadingFromString
-        };
-        options.AddNullFalseSupport();
-
-        var response = await _httpClient.PostAsync(url, content);
+        using var content = CreateSessionForm();
+        using var response = await _httpClient.PostAsync($"apps/newachievement/{_session.AppId}", content, cancellationToken);
         response.EnsureSuccessStatusCode();
-        var result = await response.Content.ReadFromJsonAsync<CreateAchievementResponse>(options);
-        if (result!.success != 1) throw new Exception($"Failed to create new achievement {result}");
-        return result.achievement;
+        var result = await response.Content.ReadFromJsonAsync<CreateAchievementResponse>(SnakeCaseJson, cancellationToken);
+        return result is { Success: 1, Achievement: { } achievement }
+            ? achievement
+            : throw new InvalidDataException("Steamworks did not return the newly created achievement.");
     }
 
-    private record FetchAchievementsResponse(List<AchievementDetails> achievements);
-
-    public async Task<IDictionary<string, AchievementDetails>> FetchAchievementsAsync()
+    public async Task<IDictionary<string, AchievementDetails>> FetchAchievementsAsync(CancellationToken cancellationToken = default)
     {
-        var url = $"https://partner.steamgames.com/apps/fetchachievements/{_session.AppId}";
-        var content = new StringContent($"sessionid={_session.SessionId}", Encoding.UTF8, "application/x-www-form-urlencoded");
-
-        var options = new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-            NumberHandling = JsonNumberHandling.AllowReadingFromString
-        };
-        options.AddNullFalseSupport();
-
-        var response = await _httpClient.PostAsync(url, content);
+        using var content = CreateSessionForm();
+        using var response = await _httpClient.PostAsync($"apps/fetchachievements/{_session.AppId}", content, cancellationToken);
         response.EnsureSuccessStatusCode();
-        var result = await response.Content.ReadFromJsonAsync<FetchAchievementsResponse>(options);
-        return result!.achievements.ToDictionary(a => a.ApiName);
+        var result = await response.Content.ReadFromJsonAsync<FetchAchievementsResponse>(SnakeCaseJson, cancellationToken);
+        return result?.Achievements?.ToDictionary(a => a.ApiName, StringComparer.Ordinal)
+            ?? throw new InvalidDataException("Steamworks did not return an achievements list.");
     }
 
-    public async Task<AchievementDetails?> FetchAchievementAsync(int statId, string bitId)
+    public async Task<AchievementDetails?> FetchAchievementAsync(int statId, string bitId, CancellationToken cancellationToken = default)
     {
-        var url = $"https://partner.steamgames.com/apps/fetchachievement/{_session.AppId}/{statId}/{bitId}";
-        var content = new StringContent($"sessionid={_session.SessionId}", Encoding.UTF8, "application/x-www-form-urlencoded");
-
-        var response = await _httpClient.PostAsync(url, content);
+        var path = FormattableString.Invariant($"apps/fetchachievement/{_session.AppId}/{statId}/{Uri.EscapeDataString(bitId)}");
+        using var content = CreateSessionForm();
+        using var response = await _httpClient.PostAsync(path, content, cancellationToken);
         response.EnsureSuccessStatusCode();
 
-        var jsonString = await response.Content.ReadAsStringAsync();
-
-        if (string.IsNullOrWhiteSpace(jsonString) || jsonString == "\"achievement not found\"")
-        {
-            return null;
-        }
-
-        var options = new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-            NumberHandling = JsonNumberHandling.AllowReadingFromString
-        };
-        options.AddNullFalseSupport();
-
-        var result = JsonSerializer.Deserialize<AchievementDetails>(jsonString, options);
-        return result;
+        var json = (await response.Content.ReadAsStringAsync(cancellationToken)).Trim();
+        return json.Length == 0 || json == "\"achievement not found\""
+            ? null
+            : JsonSerializer.Deserialize<AchievementDetails>(json, SnakeCaseJson);
     }
 
-    public async Task<bool> SaveAchievementAsync(Achievement achievement, int statId = 1, int bitId = 0, int permission = 0)
+    public async Task<bool> SaveAchievementAsync(
+        Achievement achievement, int statId = 1, int bitId = 0, int permission = 0, CancellationToken cancellationToken = default)
     {
-        var url = $"https://partner.steamgames.com/apps/saveachievement/{_session.AppId}";
-
-        var displayNameObj = new { english = achievement.DisplayName, token = $"NEW_ACHIEVEMENT_{statId}_{bitId}_NAME" };
-        var descriptionObj = new { english = achievement.Description, token = $"NEW_ACHIEVEMENT_{statId}_{bitId}_DESC" };
-
-        var displayNameJson = JsonSerializer.Serialize(displayNameObj);
-        var descriptionJson = JsonSerializer.Serialize(descriptionObj);
-
-        var formData = new List<string>
+        var displayName = new { english = achievement.DisplayName, token = $"NEW_ACHIEVEMENT_{statId}_{bitId}_NAME" };
+        var description = new { english = achievement.Description, token = $"NEW_ACHIEVEMENT_{statId}_{bitId}_DESC" };
+        using var content = new FormUrlEncodedContent(new Dictionary<string, string>
         {
-            $"statid={statId}",
-            $"bitid={bitId}",
-            $"apiname={Uri.EscapeDataString(achievement.Id)}",
-            $"displayname={Uri.EscapeDataString(displayNameJson)}",
-            $"description={Uri.EscapeDataString(descriptionJson)}",
-            $"permission={permission}", // 0 = Client, 1 = GameServer, 2 = "Official Game Server"
-            $"hidden={achievement.Hidden.ToString().ToLowerInvariant()}",
-            $"progressStat={(string.IsNullOrWhiteSpace(achievement.LinkedStat) ? "-1" : achievement.LinkedStat)}",
-            $"progressMin={achievement.MinStatValue}",
-            $"progressMax={achievement.MaxStatValue}",
-            $"sessionid={_session.SessionId}"
-        };
+            ["statid"] = statId.ToString(CultureInfo.InvariantCulture),
+            ["bitid"] = bitId.ToString(CultureInfo.InvariantCulture),
+            ["apiname"] = achievement.Id,
+            ["displayname"] = JsonSerializer.Serialize(displayName),
+            ["description"] = JsonSerializer.Serialize(description),
+            ["permission"] = permission.ToString(CultureInfo.InvariantCulture),
+            ["hidden"] = achievement.Hidden ? "true" : "false",
+            ["progressStat"] = string.IsNullOrWhiteSpace(achievement.LinkedStat) ? "-1" : achievement.LinkedStat,
+            ["progressMin"] = achievement.MinStatValue.ToString(CultureInfo.InvariantCulture),
+            ["progressMax"] = achievement.MaxStatValue.ToString(CultureInfo.InvariantCulture),
+            ["sessionid"] = _session.SessionId,
+        });
 
-        var content = new StringContent(string.Join("&", formData), Encoding.UTF8, "application/x-www-form-urlencoded");
-
-        var response = await _httpClient.PostAsync(url, content);
+        using var response = await _httpClient.PostAsync($"apps/saveachievement/{_session.AppId}", content, cancellationToken);
         response.EnsureSuccessStatusCode();
-
-        var jsonString = await response.Content.ReadAsStringAsync();
-        var options = new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            NumberHandling = JsonNumberHandling.AllowReadingFromString
-        };
-        options.AddNullFalseSupport();
-
-        var result = JsonSerializer.Deserialize<SteamAchievementResponse>(jsonString, options);
-        if (result is { Success: 1, Saved: true }) return true;
-
-        Console.WriteLine(jsonString);
-        return false;
+        var result = await response.Content.ReadFromJsonAsync<SteamAchievementResponse>(CamelCaseJson, cancellationToken);
+        return result is { Success: 1, Saved: true };
     }
 
-    public async Task<ImageUploadResponse> UploadImageAsync(string imagePath, int statId, int bitId, bool isUnachieved = false)
+    public async Task<ImageUploadResponse> UploadImageAsync(
+        string imagePath, int statId, int bitId, bool isUnachieved = false, CancellationToken cancellationToken = default)
     {
-        var url = "https://partner.steamgames.com/images/uploadachievement";
-
         using var form = new MultipartFormDataContent();
-
         form.Add(new StringContent(_session.SessionId), "sessionid");
         form.Add(new StringContent(_session.AppId), "appID");
-        form.Add(new StringContent(statId.ToString()), "statID");
-        form.Add(new StringContent(bitId.ToString()), "bit");
+        form.Add(new StringContent(statId.ToString(CultureInfo.InvariantCulture)), "statID");
+        form.Add(new StringContent(bitId.ToString(CultureInfo.InvariantCulture)), "bit");
         form.Add(new StringContent(isUnachieved ? "achievement_gray" : "achievement"), "requestType");
 
-        // Add image file
-        var imageBytes = await File.ReadAllBytesAsync(imagePath);
-        var imageContent = new ByteArrayContent(imageBytes);
-        imageContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+        using var imageContent = new StreamContent(File.OpenRead(imagePath));
+        imageContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
         form.Add(imageContent, "image", Path.GetFileName(imagePath));
 
-        var response = await _httpClient.PostAsync(url, form);
-
-        if (response.IsSuccessStatusCode)
-        {
-            return new ImageUploadResponse { Success = true };
-        }
-        else
-        {
-            var errorContent = await response.Content.ReadAsStringAsync();
-            return new ImageUploadResponse { Success = false, Error = errorContent };
-        }
+        using var response = await _httpClient.PostAsync("images/uploadachievement", form, cancellationToken);
+        return response.IsSuccessStatusCode
+            ? new ImageUploadResponse { Success = true }
+            : new ImageUploadResponse { Error = $"Steamworks returned HTTP {(int)response.StatusCode}." };
     }
 
-    public void Dispose()
+    private FormUrlEncodedContent CreateSessionForm()
     {
-        _httpClient?.Dispose();
+        return new FormUrlEncodedContent(new Dictionary<string, string> { ["sessionid"] = _session.SessionId });
     }
+
+    private static JsonSerializerOptions CreateJsonOptions(JsonNamingPolicy namingPolicy)
+    {
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = namingPolicy,
+            NumberHandling = JsonNumberHandling.AllowReadingFromString,
+        };
+        options.AddNullFalseSupport();
+        return options;
+    }
+
+    public void Dispose() => _httpClient.Dispose();
 }
