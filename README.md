@@ -40,6 +40,10 @@ For most users, the `AchievementUploader` tool with the `--generate-images` opti
 
 See the [AchievementUploader README](AchievementUploader/README.md) for detailed usage instructions.
 
+## Achievement Sets
+
+Use the [Achievement Sets guide](AchievementUploader/README.md#achievement-sets) to prepare a bulk import with set assignments.
+
 ## Sample data
 
 The repository includes sample data to demonstrate the expected format:

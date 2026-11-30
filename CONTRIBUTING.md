@@ -29,3 +29,7 @@ Git stores LF for tracked text files. The checkout attributes and EditorConfig g
 ## Steamworks requests
 
 The uploader uses the supplied Steamworks session cookies to call `/apps/fetchachievements/{appid}`, `/apps/newachievement/{appid}` and `/apps/saveachievement/{appid}` on `partner.steamgames.com`. It uploads icons to `/images/uploadachievement`.
+
+## Achievement Sets
+
+The `prepare` command produces the documented definition and English localisation CSVs. The definition CSV can point at an existing set via `setid`. Set creation, visibility and DLC restrictions are managed in Steamworks. Review imports on an app you have permission to edit before publishing its draft. [Valve's achievement editor guide](https://partner.steamgames.com/doc/features/achievements/ach_guide#20)

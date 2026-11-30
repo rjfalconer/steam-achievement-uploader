@@ -18,6 +18,28 @@ A C# command-line tool that automates the process of defining achievements for S
    dotnet build
    ```
 
+## Achievement Sets
+
+Use `prepare` to create files for the Steamworks achievements editor. Run this from the repository root with your app ID and a new output directory.
+
+```sh
+dotnet run --project AchievementUploader -- prepare --csv data/achievements.csv --images data --app-id 123456 --output steamworks-import
+```
+
+1. Open the app's achievements editor in Steamworks and choose **Bulk Import/Export**.
+2. Select the generated definitions CSV, localisation CSV and any PNGs.
+3. Review **Pending Changes** before choosing **Save imported data**. Saving updates the app draft. Publish separately when ready.
+
+Create new sets in Steamworks and look up their IDs in **Export Set Localization**. Add a `setid` column after the four required columns in the input CSV. Leave it blank for the base game set. Keep the existing IDs and definition settings for rows you are updating, since importing can change them.
+
+```csv
+ID,Display Name,Description,Hidden,setid
+ACH_FIRST_WIN,First win,Win a game,false,
+ACH_DLC_WIN,Expedition win,Finish an expedition,false,42
+```
+
+`--images` accepts PNG and JPEG files named after each achievement's API name. The export fits each image into a square 256×256 PNG. Add `--generate-images` to fill in missing unachieved icons. See [Valve's achievement editor guide](https://partner.steamgames.com/doc/features/achievements/ach_guide#20).
+
 ## Direct upload
 
 ```bash
