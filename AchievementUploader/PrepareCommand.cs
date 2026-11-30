@@ -15,11 +15,10 @@ internal static class PrepareCommand
         var appId = new Option<uint>("--app-id") { Description = "Steam app ID", Required = true };
         var output = new Option<DirectoryInfo>("--output") { Description = "New folder for the Steamworks import files", Required = true };
         var images = new Option<DirectoryInfo?>("--images") { Description = "Optional folder containing achievement icons" };
-        var generate = new Option<bool>("--generate-images") { Description = "Generate missing unachieved icons in the export" };
         var permission = new Option<SteamAchievementPermission>("--permission") { Description = "Who can unlock achievements from --csv" };
 
         var command = new Command("prepare", "Prepare an import for the Steamworks achievements editor");
-        foreach (var option in new Option[] { definitions, localisation, setLocalisation, csv, appId, output, images, generate, permission })
+        foreach (var option in new Option[] { definitions, localisation, setLocalisation, csv, appId, output, images, permission })
         {
             command.Options.Add(option);
         }
@@ -35,7 +34,6 @@ internal static class PrepareCommand
                 var destination = result.GetRequiredValue(output);
                 var app = result.GetRequiredValue(appId);
                 var iconFolder = result.GetValue(images);
-                var generateImages = result.GetValue(generate);
 
                 if ((source is null) == (nativeDefinitions is null))
                 {
@@ -57,16 +55,11 @@ internal static class PrepareCommand
                     throw new DirectoryNotFoundException($"Images directory not found: {iconFolder.FullName}");
                 }
 
-                if (generateImages && iconFolder is null)
-                {
-                    throw new ArgumentException("--generate-images requires --images.");
-                }
-
                 int count;
                 if (nativeDefinitions is not null)
                 {
                     count = SteamworksBulkExport.WriteNative(app, nativeDefinitions.FullName, destination.FullName,
-                        nativeLocalisation?.FullName, nativeSetLocalisation?.FullName, iconFolder?.FullName, generateImages, cancellationToken);
+                        nativeLocalisation?.FullName, nativeSetLocalisation?.FullName, iconFolder?.FullName, cancellationToken);
                 }
                 else
                 {
@@ -81,7 +74,7 @@ internal static class PrepareCommand
                         SteamworksBulkExport.AssignIcons(achievements, iconFolder.FullName, cancellationToken);
                     }
 
-                    SteamworksBulkExport.Write(app, achievements, destination.FullName, generateImages, cancellationToken);
+                    SteamworksBulkExport.Write(app, achievements, destination.FullName, cancellationToken);
                     count = achievements.Count;
                 }
 

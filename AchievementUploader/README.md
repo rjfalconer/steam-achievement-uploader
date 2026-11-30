@@ -28,7 +28,7 @@ For your app, supply your own app ID, definitions and a new output directory. `-
 
 Use Valve's exported `-localization.csv` files as inputs or name your own files `-localisation.csv`. Steamworks accepted both spellings for achievement and set localisation in the demo import preview. `prepare` writes the British spelling and preserves the CSV contents.
 
-Use `--images` with PNG or JPEG source files. Name them `<api_name>_ACHIEVED` and `<api_name>_UNACHIEVED` with their extension. The command also reads the original project names `<api_name>` and `<api_name>_unachieved`. It fits the artwork into 256 × 256 PNGs and writes it with Steamworks' suffixes. `--generate-images` fills missing unachieved icons locally. Steamworks can also generate them when you import.
+Use `--images` with PNG or JPEG source files. Name them `<api_name>_ACHIEVED` and `<api_name>_UNACHIEVED` with their extension. The command also reads the original project names `<api_name>` and `<api_name>_unachieved`. It fits the artwork into 256 × 256 PNGs and writes it with Steamworks' suffixes. For a standard greyscale unachieved icon, supply the achieved artwork and select **Automatically generate unachieved icons** when importing in Steamworks.
 
 Upload the resulting files under **Bulk Import/Export**. Review **Pending Changes** before choosing **Save imported data**. Saving updates the app draft. Publish separately when ready.
 
@@ -51,7 +51,7 @@ dotnet run --project AchievementUploader -- prepare --csv data/achievements.csv 
 For the original cookie-based workflow, use the following command. For current Steamworks work, use [`prepare`](#prepare-a-steamworks-import) or the editor's own import tools.
 
 ```bash
-dotnet run -- --csv <csv-file> --images <images-directory> --session-id <session-id> --steam-login-secure <steam-login> --app-id <app-id> [--generate-images]
+dotnet run -- --csv <csv-file> --images <images-directory> --session-id <session-id> --steam-login-secure <steam-login> --app-id <app-id>
 ```
 
 ### Parameters
@@ -62,7 +62,6 @@ dotnet run -- --csv <csv-file> --images <images-directory> --session-id <session
 - `--steam-login-secure`: Steam login secure cookie value  
 - `--app-id`: Your Steam App ID
 - `--permission`: Who is allowed to grant the achievement (0 = Client, 1 = Server, 2 = Official game server)
-- `--generate-images`: (Optional) Generate greyscale _unachieved versions of achievement images
 
 ### CSV Format
 
@@ -80,7 +79,7 @@ Achievement images should be placed in the images directory with the following n
 - Achieved icon: `{ID}.jpg` (e.g., `1.jpg`)
 - Unachieved icon: `{ID}_unachieved.jpg` (e.g., `1_unachieved.jpg`)
 
-Steam suggests that images should be 256x256 pixels in JPEG format, but this is not enforced by this tool.
+Supply the artwork you want the CLI to upload. Use the editor's **Generate** action to create a greyscale icon for an individual achievement.
 
 ## Getting Steam Session Cookies
 
@@ -100,8 +99,7 @@ dotnet run -- \
   --images "./achievement_icons" \
   --session-id "[short string]" \
   --steam-login-secure "[very long string]" \
-  --app-id "1234567" \
-  --generate-images
+  --app-id "1234567"
 ```
 
 ## Notes

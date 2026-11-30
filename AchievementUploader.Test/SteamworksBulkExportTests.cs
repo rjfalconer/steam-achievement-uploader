@@ -30,7 +30,7 @@ public class SteamworksBulkExportTests
             achievements[0].IconPath = icon;
             achievements[0].Permission = SteamAchievementPermission.GameServer;
             var output = Path.Combine(directory.FullName, "output");
-            SteamworksBulkExport.Write(480, achievements, output, generateUnachieved: true);
+            SteamworksBulkExport.Write(480, achievements, output);
 
             using var definitions = CsvReader.FromFile(Path.Combine(output, "480-achievements-definitions.csv"));
             Assert.That(File.ReadLines(Path.Combine(output, "480-achievements-definitions.csv")).First(), Is.EqualTo(DefinitionsHeader));
@@ -47,7 +47,7 @@ public class SteamworksBulkExportTests
             Assert.That(localisation.Read(), Is.True);
             Assert.That(localisation.GetString("english"), Is.EqualTo("Well done"));
             Assert.That(File.Exists(Path.Combine(output, "ACH_WIN_ACHIEVED.png")), Is.True);
-            Assert.That(File.Exists(Path.Combine(output, "ACH_WIN_UNACHIEVED.png")), Is.True);
+            Assert.That(File.Exists(Path.Combine(output, "ACH_WIN_UNACHIEVED.png")), Is.False);
             using var normalised = new MagickImage(Path.Combine(output, "ACH_WIN_ACHIEVED.png"));
             Assert.That((normalised.Width, normalised.Height), Is.EqualTo((256u, 256u)));
             Assert.Throws<IOException>(() => SteamworksBulkExport.Write(480, achievements, output));
@@ -83,8 +83,12 @@ public class SteamworksBulkExportTests
                 image.Write(Path.Combine(root, "ACH_WIN_ACHIEVED.png"));
             }
 
-            var count = SteamworksBulkExport.WriteNative(480, definitions, output, localisation, sets, root,
-                generateUnachieved: true);
+            using (var image = new MagickImage(MagickColors.Blue, 96, 128))
+            {
+                image.Write(Path.Combine(root, "ACH_WIN_UNACHIEVED.png"));
+            }
+
+            var count = SteamworksBulkExport.WriteNative(480, definitions, output, localisation, sets, root);
 
             Assert.That(count, Is.EqualTo(2));
             Assert.That(File.ReadAllBytes(Path.Combine(output, "480-achievements-definitions.csv")), Is.EqualTo(File.ReadAllBytes(definitions)));
@@ -94,6 +98,10 @@ public class SteamworksBulkExportTests
             using var unachieved = new MagickImage(Path.Combine(output, "ACH_WIN_UNACHIEVED.png"));
             Assert.That((achieved.Width, achieved.Height), Is.EqualTo((256u, 256u)));
             Assert.That((unachieved.Width, unachieved.Height), Is.EqualTo((256u, 256u)));
+            using var pixels = unachieved.GetPixels();
+            var colour = pixels.GetPixel(128, 128).ToColor();
+            Assert.That(colour, Is.Not.Null);
+            Assert.That(colour!.B, Is.GreaterThan(colour.R));
         }
         finally
         {

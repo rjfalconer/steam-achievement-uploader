@@ -23,7 +23,6 @@ Git stores LF for tracked text files. The checkout attributes and EditorConfig g
 
 - `AchievementUploader.Core` owns the achievement model, CSV parsing and icon generation.
 - `AchievementUploader` hosts the CLI and the Steamworks portal client.
-- `ImageProcessor` runs the shared icon generator as a standalone CLI.
 - `AchievementUploader.Test` covers CSV parsing, image generation, serialisation and the upload request contract. The HTTP tests use fixtures and require no Steam credentials.
 
 ## Steamworks requests

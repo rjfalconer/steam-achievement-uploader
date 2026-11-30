@@ -5,7 +5,6 @@ Use Steamworks to edit achievements, manage Achievement Sets and review bulk imp
 ## Projects
 
 - [AchievementUploader](AchievementUploader/README.md) validates Steamworks CSVs, preserves them byte for byte and optionally prepares PNGs for the editor. It can also convert the project's original CSV format.
-- [ImageProcessor](ImageProcessor/README.md) generates greyscale copies of achievement artwork locally.
 
 ## Quick start
 

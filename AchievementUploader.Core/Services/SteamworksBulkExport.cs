@@ -10,13 +10,12 @@ public static class SteamworksBulkExport
 
     public static void Write(
         uint appId, IReadOnlyCollection<Achievement> achievements, string outputDirectory,
-        bool generateUnachieved = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfZero(appId);
-        Validate(achievements, generateUnachieved);
+        Validate(achievements);
         var prefix = appId.ToString(CultureInfo.InvariantCulture);
-        WritePackage(achievements, outputDirectory, generateUnachieved, cancellationToken, export =>
+        WritePackage(achievements, outputDirectory, cancellationToken, export =>
         {
             using var definitions = CsvWriter.Create(File.Create(Path.Combine(export, prefix + SteamworksCsv.DefinitionsSuffix)));
             using var localisation = CsvWriter.Create(File.Create(Path.Combine(export, prefix + SteamworksCsv.LocalisationSuffix)));
@@ -39,7 +38,7 @@ public static class SteamworksBulkExport
     public static int WriteNative(
         uint appId, string definitionsPath, string outputDirectory,
         string? localisationPath = null, string? setLocalisationPath = null,
-        string? imagesDirectory = null, bool generateUnachieved = false,
+        string? imagesDirectory = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfZero(appId);
@@ -64,9 +63,9 @@ public static class SteamworksBulkExport
             AssignIcons(achievements, imagesDirectory, cancellationToken);
         }
 
-        Validate(achievements, generateUnachieved);
+        Validate(achievements);
         var prefix = appId.ToString(CultureInfo.InvariantCulture);
-        WritePackage(achievements, outputDirectory, generateUnachieved, cancellationToken, export =>
+        WritePackage(achievements, outputDirectory, cancellationToken, export =>
         {
             File.WriteAllBytes(Path.Combine(export, prefix + SteamworksCsv.DefinitionsSuffix), definitions);
             if (localisation is not null)
@@ -112,7 +111,7 @@ public static class SteamworksBulkExport
     }
 
     private static void WritePackage(
-        IReadOnlyCollection<Achievement> achievements, string outputDirectory, bool generateUnachieved,
+        IReadOnlyCollection<Achievement> achievements, string outputDirectory,
         CancellationToken cancellationToken, Action<string> writeCsvFiles)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -135,7 +134,7 @@ public static class SteamworksBulkExport
             foreach (var achievement in achievements)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                WriteIcons(achievement, export, generateUnachieved);
+                WriteIcons(achievement, export);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -183,7 +182,7 @@ public static class SteamworksBulkExport
         return null;
     }
 
-    private static void Validate(IReadOnlyCollection<Achievement> achievements, bool generateUnachieved)
+    private static void Validate(IReadOnlyCollection<Achievement> achievements)
     {
         if (achievements.Count == 0)
         {
@@ -211,7 +210,7 @@ public static class SteamworksBulkExport
             }
 
             var hasAchieved = achievement.IconPath is not null;
-            var hasUnachieved = achievement.UnachievedIconPath is not null || (generateUnachieved && hasAchieved);
+            var hasUnachieved = achievement.UnachievedIconPath is not null;
             if (((hasAchieved || hasUnachieved) && !AchievementIconNames.IsValid(achievement.Id)) ||
                 (hasAchieved && !iconNames.Add($"{achievement.Id}{AchievementIconNames.SteamworksAchievedSuffix}.png")) ||
                 (hasUnachieved && !iconNames.Add($"{achievement.Id}{AchievementIconNames.SteamworksUnachievedSuffix}.png")))
@@ -221,7 +220,7 @@ public static class SteamworksBulkExport
         }
     }
 
-    private static void WriteIcons(Achievement achievement, string export, bool generateUnachieved)
+    private static void WriteIcons(Achievement achievement, string export)
     {
         if (achievement.IconPath is null && achievement.UnachievedIconPath is null)
         {
@@ -238,10 +237,6 @@ public static class SteamworksBulkExport
         if (achievement.UnachievedIconPath is not null)
         {
             AchievementIcons.WriteSteamworksPng(achievement.UnachievedIconPath, unachieved);
-        }
-        else if (generateUnachieved && achievement.IconPath is not null)
-        {
-            AchievementIcons.GenerateUnachieved(achieved, unachieved);
         }
     }
 
