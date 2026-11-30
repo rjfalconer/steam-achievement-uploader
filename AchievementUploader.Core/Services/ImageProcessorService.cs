@@ -10,14 +10,16 @@ public static class ImageProcessorService
             return 0;
         }
 
-        var images = Directory.EnumerateFiles(imagesDirectory)
+        var images = Directory.EnumerateFiles(imagesDirectory, "*.jpg")
             .Where(path => string.Equals(Path.GetExtension(path), ".jpg", StringComparison.OrdinalIgnoreCase))
-            .Where(path => !Path.GetFileNameWithoutExtension(path).EndsWith("_unachieved", StringComparison.OrdinalIgnoreCase));
+            .Where(path => !AchievementIconNames.IsUnachieved(Path.GetFileName(path)))
+            .ToArray();
         var processed = 0;
         foreach (var image in images)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var destination = Path.Combine(imagesDirectory, $"{Path.GetFileNameWithoutExtension(image)}_unachieved.jpg");
+            var destination = Path.Combine(imagesDirectory,
+                AchievementIconNames.UnachievedJpeg(Path.GetFileNameWithoutExtension(image)));
             if (File.Exists(destination))
             {
                 continue;

@@ -14,7 +14,8 @@ public static class AchievementIcons
     private static void WriteIcon(MagickImage image, string destination)
     {
         var temporaryPath = Path.Combine(
-            Path.GetDirectoryName(Path.GetFullPath(destination))!, $".{Guid.NewGuid():N}{Path.GetExtension(destination)}");
+            Path.GetDirectoryName(Path.GetFullPath(destination))!,
+            AchievementIconNames.StagingFileName(Path.GetExtension(destination)));
         try
         {
             image.Write(temporaryPath);
