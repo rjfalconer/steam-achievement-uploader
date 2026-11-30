@@ -1,3 +1,4 @@
+using System.Text;
 using AchievementUploader.Models;
 using AchievementUploader.Services;
 using CsvHelper;
@@ -7,6 +8,10 @@ namespace AchievementUploader.Test;
 
 public class SteamworksBulkExportTests
 {
+    private const string DefinitionsHeader = """
+        "api_name (required, unique; the name your game passes to the API)",setid (optional; the id of a set that already exists),"permission (one of Client, GameServer, OfficialGameServer)",spoiler (true or false),archived (true or false),"progress_stat_name (optional; the name of a stat that already exists, blank for no progress bar)","progress_stat_min (number, no lower than the stat's own min)","progress_stat_max (number, above min and no higher than the stat's own max)"
+        """;
+
     [Test]
     public async Task PreparesSetAssignmentsLocalisationAndIcons()
     {
@@ -28,12 +33,13 @@ public class SteamworksBulkExportTests
             SteamworksBulkExport.Write(480, achievements, output, generateUnachieved: true);
 
             using var definitions = CsvReader.FromFile(Path.Combine(output, "480-achievements-definitions.csv"));
+            Assert.That(File.ReadLines(Path.Combine(output, "480-achievements-definitions.csv")).First(), Is.EqualTo(DefinitionsHeader));
             Assert.That(definitions.Read(), Is.True);
-            Assert.That(definitions.GetString("api_name"), Is.EqualTo("ACH_WIN"));
-            Assert.That(definitions.GetString("setid"), Is.EqualTo("42"));
-            Assert.That(definitions.GetString("permission"), Is.EqualTo("GameServer"));
-            Assert.That(definitions.GetString("spoiler"), Is.EqualTo("true"));
-            Assert.That(definitions.GetString("progress_stat_min"), Is.Empty);
+            Assert.That(definitions.GetString(0), Is.EqualTo("ACH_WIN"));
+            Assert.That(definitions.GetString(1), Is.EqualTo("42"));
+            Assert.That(definitions.GetString(2), Is.EqualTo("GameServer"));
+            Assert.That(definitions.GetString(3), Is.EqualTo("true"));
+            Assert.That(definitions.GetString(6), Is.EqualTo("0"));
 
             using var localisation = CsvReader.FromFile(Path.Combine(output, "480-achievements-localisation.csv"));
             Assert.That(localisation.Read(), Is.True);
@@ -45,6 +51,121 @@ public class SteamworksBulkExportTests
             using var normalised = new MagickImage(Path.Combine(output, "ACH_WIN_ACHIEVED.png"));
             Assert.That((normalised.Width, normalised.Height), Is.EqualTo((256u, 256u)));
             Assert.Throws<IOException>(() => SteamworksBulkExport.Write(480, achievements, output));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Test]
+    public void PreparesNativeExportsWithoutChangingAnyCsvBytes()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var root = directory.FullName;
+            var definitions = Path.Combine(root, "definitions.csv");
+            var localisation = Path.Combine(root, "localisation.csv");
+            var sets = Path.Combine(root, "sets.csv");
+            var output = Path.Combine(root, "output");
+            File.WriteAllText(definitions, DefinitionsHeader + "\r\nACH_WIN,42,OfficialGameServer,true,true,timer,0.5,3.25\r\n" +
+                "ACH_TEST,,Client,false,false,,0,0\r\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            File.WriteAllText(localisation, """
+                api_name (required; must match an api_name from the definitions CSV),field (name or description),english,french
+                ACH_WIN,name,"A win, at last",Une victoire
+                ACH_WIN,description,Well done,Très bien
+                """);
+            File.WriteAllText(sets, "setid (required; the id of a set that already exists),french,english\n42,Exemples,Examples\n");
+
+            using (var image = new MagickImage(MagickColors.Red, 96, 128))
+            {
+                image.Write(Path.Combine(root, "ACH_WIN_ACHIEVED.png"));
+            }
+
+            var count = SteamworksBulkExport.WriteNative(480, definitions, output, localisation, sets, root,
+                generateUnachieved: true);
+
+            Assert.That(count, Is.EqualTo(2));
+            Assert.That(File.ReadAllBytes(Path.Combine(output, "480-achievements-definitions.csv")), Is.EqualTo(File.ReadAllBytes(definitions)));
+            Assert.That(File.ReadAllBytes(Path.Combine(output, "480-achievements-localisation.csv")), Is.EqualTo(File.ReadAllBytes(localisation)));
+            Assert.That(File.ReadAllBytes(Path.Combine(output, "480-achievement-sets-localisation.csv")), Is.EqualTo(File.ReadAllBytes(sets)));
+            using var achieved = new MagickImage(Path.Combine(output, "ACH_WIN_ACHIEVED.png"));
+            using var unachieved = new MagickImage(Path.Combine(output, "ACH_WIN_UNACHIEVED.png"));
+            Assert.That((achieved.Width, achieved.Height), Is.EqualTo((256u, 256u)));
+            Assert.That((unachieved.Width, unachieved.Height), Is.EqualTo((256u, 256u)));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [TestCase("ACH_WIN,abc,GameServer,false,false,,0,0", "setid")]
+    [TestCase("ACH_WIN,,2,false,false,,0,0", "permission")]
+    [TestCase("ACH_WIN,,Client,1,false,,0,0", "spoiler")]
+    [TestCase("ACH_WIN,,Client,false,false,timer,2,1", "progress range")]
+    [TestCase("ACH_WIN,,Client,false,false,,0,0\r\nACH_WIN,,Client,false,false,,0,0", "unique API name")]
+    public void RejectsInvalidNativeDefinitionsBeforeCreatingOutput(string rows, string error)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var definitions = Path.Combine(directory.FullName, "definitions.csv");
+            var output = Path.Combine(directory.FullName, "output");
+            File.WriteAllText(definitions, DefinitionsHeader + "\r\n" + rows + "\r\n");
+
+            var exception = Assert.Throws<InvalidDataException>(() => SteamworksBulkExport.WriteNative(480, definitions, output));
+
+            Assert.That(exception.Message, Does.Contain(error));
+            Assert.That(Directory.Exists(output), Is.False);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Test]
+    public void RejectsCaseOnlyIconFilenameCollisions()
+    {
+        var achievements = new Achievement[]
+        {
+            new() { Id = "ACH_WIN", IconPath = "icon.png" },
+            new() { Id = "ach_win", IconPath = "icon.png" },
+        };
+
+        var exception = Assert.Throws<InvalidDataException>(() => SteamworksBulkExport.Write(480, achievements, "output"));
+
+        Assert.That(exception.Message, Does.Contain("unique icon filename"));
+    }
+
+    [Test]
+    public void RejectsInvalidMigratedSetIds()
+    {
+        var achievements = new Achievement[] { new() { Id = "ACH_WIN", SteamSetId = "not-a-set" } };
+
+        var exception = Assert.Throws<InvalidDataException>(() => SteamworksBulkExport.Write(480, achievements, "output"));
+
+        Assert.That(exception.Message, Does.Contain("setid"));
+    }
+
+    [Test]
+    public void RejectsIconMatchingBothNativeAndOriginalNames()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllBytes(Path.Combine(directory.FullName, "ACH_WIN_ACHIEVED.png"), []);
+            var achievements = new Achievement[]
+            {
+                new() { Id = "ACH_WIN" },
+                new() { Id = "ACH_WIN_ACHIEVED" },
+            };
+
+            var exception = Assert.Throws<InvalidDataException>(() => SteamworksBulkExport.AssignIcons(achievements, directory.FullName));
+
+            Assert.That(exception.Message, Does.Contain("matches more than one achievement"));
         }
         finally
         {

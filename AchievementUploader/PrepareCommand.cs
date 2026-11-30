@@ -8,15 +8,18 @@ internal static class PrepareCommand
 {
     public static Command Create()
     {
-        var csv = new Option<FileInfo>("--csv") { Description = "Achievement CSV to import", Required = true };
+        var definitions = new Option<FileInfo?>("--definitions") { Description = "Steamworks achievement definitions CSV" };
+        var localisation = new Option<FileInfo?>("--localisation") { Description = "Steamworks achievement localisation CSV" };
+        var setLocalisation = new Option<FileInfo?>("--set-localisation") { Description = "Steamworks set localisation CSV" };
+        var csv = new Option<FileInfo?>("--csv") { Description = "Original project CSV to convert to the Steamworks format" };
         var appId = new Option<uint>("--app-id") { Description = "Steam app ID", Required = true };
         var output = new Option<DirectoryInfo>("--output") { Description = "New folder for the Steamworks import files", Required = true };
         var images = new Option<DirectoryInfo?>("--images") { Description = "Optional folder containing achievement icons" };
         var generate = new Option<bool>("--generate-images") { Description = "Generate missing unachieved icons in the export" };
-        var permission = new Option<SteamAchievementPermission>("--permission") { Description = "Who can unlock the exported achievements" };
+        var permission = new Option<SteamAchievementPermission>("--permission") { Description = "Who can unlock achievements from --csv" };
 
         var command = new Command("prepare", "Prepare an import for the Steamworks achievements editor");
-        foreach (var option in new Option[] { csv, appId, output, images, generate, permission })
+        foreach (var option in new Option[] { definitions, localisation, setLocalisation, csv, appId, output, images, generate, permission })
         {
             command.Options.Add(option);
         }
@@ -25,33 +28,64 @@ internal static class PrepareCommand
         {
             try
             {
-                var source = result.GetRequiredValue(csv);
+                var source = result.GetValue(csv);
+                var nativeDefinitions = result.GetValue(definitions);
+                var nativeLocalisation = result.GetValue(localisation);
+                var nativeSetLocalisation = result.GetValue(setLocalisation);
                 var destination = result.GetRequiredValue(output);
                 var app = result.GetRequiredValue(appId);
                 var iconFolder = result.GetValue(images);
+                var generateImages = result.GetValue(generate);
+
+                if ((source is null) == (nativeDefinitions is null))
+                {
+                    throw new ArgumentException("Provide either --definitions or --csv.");
+                }
+
+                if (nativeDefinitions is null && (nativeLocalisation is not null || nativeSetLocalisation is not null))
+                {
+                    throw new ArgumentException("--localisation and --set-localisation require --definitions.");
+                }
+
+                if (nativeDefinitions is not null && result.GetResult(permission) is { Implicit: false })
+                {
+                    throw new ArgumentException("--permission applies only to --csv. Set permissions in the definitions CSV.");
+                }
+
                 if (iconFolder is { Exists: false })
                 {
                     throw new DirectoryNotFoundException($"Images directory not found: {iconFolder.FullName}");
                 }
 
-                if (result.GetValue(generate) && iconFolder is null)
+                if (generateImages && iconFolder is null)
                 {
                     throw new ArgumentException("--generate-images requires --images.");
                 }
 
-                var achievements = await CsvParser.ParseAchievementsAsync(source.FullName, cancellationToken);
-                foreach (var achievement in achievements)
+                int count;
+                if (nativeDefinitions is not null)
                 {
-                    achievement.Permission = result.GetValue(permission);
+                    count = SteamworksBulkExport.WriteNative(app, nativeDefinitions.FullName, destination.FullName,
+                        nativeLocalisation?.FullName, nativeSetLocalisation?.FullName, iconFolder?.FullName, generateImages, cancellationToken);
+                }
+                else
+                {
+                    var achievements = await CsvParser.ParseAchievementsAsync(source!.FullName, cancellationToken);
+                    foreach (var achievement in achievements)
+                    {
+                        achievement.Permission = result.GetValue(permission);
+                    }
+
                     if (iconFolder is not null)
                     {
-                        SteamworksBulkExport.AssignIcons(achievement, iconFolder.FullName);
+                        SteamworksBulkExport.AssignIcons(achievements, iconFolder.FullName, cancellationToken);
                     }
+
+                    SteamworksBulkExport.Write(app, achievements, destination.FullName, generateImages, cancellationToken);
+                    count = achievements.Count;
                 }
 
-                SteamworksBulkExport.Write(app, achievements, destination.FullName, result.GetValue(generate),
-                    cancellationToken: cancellationToken);
-                Console.WriteLine($"Prepared {achievements.Count} achievements in {destination.FullName}.");
+                Console.WriteLine($"Prepared {count} achievements in {destination.FullName}.");
                 Console.WriteLine("Review and upload the files in Steamworks under Bulk Import/Export.");
 
                 return 0;

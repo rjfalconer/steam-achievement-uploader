@@ -12,7 +12,109 @@ public static class SteamworksBulkExport
         CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfZero(appId);
-        Validate(achievements);
+        Validate(achievements, generateUnachieved);
+        var prefix = appId.ToString(CultureInfo.InvariantCulture);
+        WritePackage(achievements, outputDirectory, generateUnachieved, cancellationToken, export =>
+        {
+            using var definitions = CsvWriter.Create(File.Create(Path.Combine(export, prefix + SteamworksCsv.DefinitionsSuffix)));
+            using var localisation = CsvWriter.Create(File.Create(Path.Combine(export, prefix + SteamworksCsv.LocalisationSuffix)));
+            WriteRow(definitions, SteamworksCsv.DefinitionHeaders.ToArray());
+            WriteRow(localisation, SteamworksCsv.LocalisationHeaders.ToArray());
+            foreach (var achievement in achievements)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var tracksProgress = !string.IsNullOrWhiteSpace(achievement.LinkedStat);
+                WriteRow(definitions, achievement.Id, achievement.SteamSetId, achievement.Permission.ToString(),
+                    FormatBoolean(achievement.Hidden), FormatBoolean(achievement.Archived), tracksProgress ? achievement.LinkedStat : null,
+                    tracksProgress ? achievement.MinStatValue.ToString(CultureInfo.InvariantCulture) : "0",
+                    tracksProgress ? achievement.MaxStatValue.ToString(CultureInfo.InvariantCulture) : "0");
+                WriteRow(localisation, achievement.Id, "name", achievement.DisplayName);
+                WriteRow(localisation, achievement.Id, "description", achievement.Description);
+            }
+        });
+    }
+
+    public static int WriteNative(
+        uint appId, string definitionsPath, string outputDirectory,
+        string? localisationPath = null, string? setLocalisationPath = null,
+        string? imagesDirectory = null, bool generateUnachieved = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(appId);
+        var definitions = File.ReadAllBytes(definitionsPath);
+        var definitionNames = SteamworksCsv.ReadDefinitionNames(definitions, cancellationToken);
+        var localisation = localisationPath is null ? null : File.ReadAllBytes(localisationPath);
+        var setLocalisation = setLocalisationPath is null ? null : File.ReadAllBytes(setLocalisationPath);
+
+        if (localisation is not null)
+        {
+            SteamworksCsv.ValidateLocalisation(localisation, definitionNames, cancellationToken);
+        }
+
+        if (setLocalisation is not null)
+        {
+            SteamworksCsv.ValidateSetLocalisation(setLocalisation, cancellationToken);
+        }
+
+        var achievements = definitionNames.Select(name => new Achievement { Id = name }).ToArray();
+        if (imagesDirectory is not null)
+        {
+            AssignIcons(achievements, imagesDirectory, cancellationToken);
+        }
+
+        Validate(achievements, generateUnachieved);
+        var prefix = appId.ToString(CultureInfo.InvariantCulture);
+        WritePackage(achievements, outputDirectory, generateUnachieved, cancellationToken, export =>
+        {
+            File.WriteAllBytes(Path.Combine(export, prefix + SteamworksCsv.DefinitionsSuffix), definitions);
+            if (localisation is not null)
+            {
+                File.WriteAllBytes(Path.Combine(export, prefix + SteamworksCsv.LocalisationSuffix), localisation);
+            }
+
+            if (setLocalisation is not null)
+            {
+                File.WriteAllBytes(Path.Combine(export, prefix + SteamworksCsv.SetLocalisationSuffix), setLocalisation);
+            }
+        });
+        return achievements.Length;
+    }
+
+    public static void AssignIcons(IEnumerable<Achievement> achievements, string folder, CancellationToken cancellationToken = default)
+    {
+        var sourceFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var achievement in achievements)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AssignIcons(achievement, folder);
+            foreach (var source in new[] { achievement.IconPath, achievement.UnachievedIconPath })
+            {
+                if (source is not null && !sourceFiles.Add(source))
+                {
+                    throw new InvalidDataException(
+                        $"Icon '{Path.GetFileName(source)}' matches more than one achievement. Use distinct files with the Steamworks suffixes.");
+                }
+            }
+        }
+    }
+
+    public static void AssignIcons(Achievement achievement, string folder)
+    {
+        if (!AchievementIconNames.IsValid(achievement.Id))
+        {
+            throw new InvalidDataException($"The API name '{achievement.Id}' cannot be used as an icon filename.");
+        }
+
+        achievement.IconPath = FindIcon(folder, $"{achievement.Id}_ACHIEVED") ?? FindIcon(folder, achievement.Id);
+        achievement.UnachievedIconPath = FindIcon(folder, $"{achievement.Id}_UNACHIEVED") ??
+            FindIcon(folder, $"{achievement.Id}_unachieved");
+    }
+
+    private static void WritePackage(
+        IReadOnlyCollection<Achievement> achievements, string outputDirectory, bool generateUnachieved,
+        CancellationToken cancellationToken, Action<string> writeCsvFiles)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
 
         var destination = Path.TrimEndingDirectorySeparator(Path.GetFullPath(outputDirectory));
         if (Directory.Exists(destination) || File.Exists(destination))
@@ -28,27 +130,14 @@ public static class SteamworksBulkExport
         Directory.CreateDirectory(export);
         try
         {
-            var prefix = appId.ToString(CultureInfo.InvariantCulture);
-            using (var definitions = CsvWriter.Create(File.Create(Path.Combine(export, $"{prefix}-achievements-definitions.csv"))))
-            using (var localisation = CsvWriter.Create(File.Create(Path.Combine(export, $"{prefix}-achievements-localisation.csv"))))
+            writeCsvFiles(export);
+            foreach (var achievement in achievements)
             {
-                WriteRow(definitions, "api_name", "setid", "permission", "spoiler", "archived",
-                    "progress_stat_name", "progress_stat_min", "progress_stat_max");
-                WriteRow(localisation, "api_name", "field", "english");
-                foreach (var achievement in achievements)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var tracksProgress = !string.IsNullOrWhiteSpace(achievement.LinkedStat);
-                    WriteRow(definitions, achievement.Id, achievement.SteamSetId, achievement.Permission.ToString(),
-                        FormatBoolean(achievement.Hidden), FormatBoolean(achievement.Archived), tracksProgress ? achievement.LinkedStat : null,
-                        tracksProgress ? achievement.MinStatValue.ToString(CultureInfo.InvariantCulture) : null,
-                        tracksProgress ? achievement.MaxStatValue.ToString(CultureInfo.InvariantCulture) : null);
-                    WriteRow(localisation, achievement.Id, "name", achievement.DisplayName);
-                    WriteRow(localisation, achievement.Id, "description", achievement.Description);
-                    WriteIcons(achievement, export, generateUnachieved);
-                }
+                cancellationToken.ThrowIfCancellationRequested();
+                WriteIcons(achievement, export, generateUnachieved);
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             Directory.Move(export, destination);
         }
         finally
@@ -65,17 +154,6 @@ public static class SteamworksBulkExport
         }
     }
 
-    public static void AssignIcons(Achievement achievement, string folder)
-    {
-        if (!AchievementIconNames.IsValid(achievement.Id))
-        {
-            throw new InvalidDataException($"The API name '{achievement.Id}' cannot be used as an icon filename.");
-        }
-
-        achievement.IconPath = FindIcon(folder, achievement.Id);
-        achievement.UnachievedIconPath = FindIcon(folder, $"{achievement.Id}_unachieved");
-    }
-
     private static string? FindIcon(string folder, string fileName)
     {
         foreach (var extension in new[] { ".png", ".jpg", ".jpeg" })
@@ -90,7 +168,7 @@ public static class SteamworksBulkExport
         return null;
     }
 
-    private static void Validate(IReadOnlyCollection<Achievement> achievements)
+    private static void Validate(IReadOnlyCollection<Achievement> achievements, bool generateUnachieved)
     {
         if (achievements.Count == 0)
         {
@@ -98,6 +176,7 @@ public static class SteamworksBulkExport
         }
 
         var names = new HashSet<string>(StringComparer.Ordinal);
+        var iconNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var achievement in achievements)
         {
             if (string.IsNullOrWhiteSpace(achievement.Id) || !names.Add(achievement.Id))
@@ -111,10 +190,18 @@ public static class SteamworksBulkExport
                 throw new InvalidDataException($"Check permission and progress range for '{achievement.Id}'.");
             }
 
-            if ((achievement.IconPath is not null || achievement.UnachievedIconPath is not null) &&
-                !AchievementIconNames.IsValid(achievement.Id))
+            if (achievement.SteamSetId is { Length: > 0 } setId && !SteamworksCsv.TryReadSetId(setId, out _))
             {
-                throw new InvalidDataException($"The API name '{achievement.Id}' cannot be used as an icon filename.");
+                throw new InvalidDataException($"The setid for '{achievement.Id}' must be blank or a positive set ID.");
+            }
+
+            var hasAchieved = achievement.IconPath is not null;
+            var hasUnachieved = achievement.UnachievedIconPath is not null || (generateUnachieved && hasAchieved);
+            if (((hasAchieved || hasUnachieved) && !AchievementIconNames.IsValid(achievement.Id)) ||
+                (hasAchieved && !iconNames.Add($"{achievement.Id}_ACHIEVED.png")) ||
+                (hasUnachieved && !iconNames.Add($"{achievement.Id}_UNACHIEVED.png")))
+            {
+                throw new InvalidDataException($"The API name '{achievement.Id}' cannot be used as a unique icon filename.");
             }
         }
     }
