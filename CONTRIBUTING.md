@@ -1,12 +1,19 @@
 # Development
 
-Install the .NET 10 SDK. Run the same checks as [CI](.github/workflows/ci.yml) from the repository root.
+Install the .NET 10 SDK. Run the checks from a clean checkout at the repository root. [CI workflow](.github/workflows/ci.yml)
 
 ```sh
+git add --renormalize .
+git diff --cached --exit-code
 dotnet restore AchievementUploader.sln
 dotnet format whitespace AchievementUploader.sln --verify-no-changes --no-restore
 dotnet build AchievementUploader.sln --configuration Release --no-restore
 dotnet test AchievementUploader.sln --configuration Release --no-build
+```
+
+Check resolved packages for known vulnerabilities separately.
+
+```sh
 dotnet package list --project AchievementUploader.sln --vulnerable --include-transitive --no-restore
 ```
 
