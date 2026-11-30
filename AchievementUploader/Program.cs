@@ -89,7 +89,7 @@ internal class Program
                 return 1;
             }
 
-            if ((generateImages || images is not null) && !Directory.Exists(images))
+            if (generateImages && !Directory.Exists(images))
             {
                 Console.Error.WriteLine("Provide an existing directory with --images.");
                 return 1;
