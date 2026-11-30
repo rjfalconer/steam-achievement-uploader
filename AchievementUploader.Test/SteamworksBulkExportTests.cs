@@ -172,4 +172,31 @@ public class SteamworksBulkExportTests
             directory.Delete(recursive: true);
         }
     }
+
+    [TestCase(".PNG", ".JPG")]
+    [TestCase(".JPG", ".JpEg")]
+    [TestCase(".JPEG", ".PNG")]
+    public void FindsSteamworksIconStemsWithCaseInsensitiveExtensions(string achievedExtension, string unachievedExtension)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var achievedName = "ACH_WIN_ACHIEVED" + achievedExtension;
+            var unachievedName = "ACH_WIN_UNACHIEVED" + unachievedExtension;
+            foreach (var name in new[] { achievedName, unachievedName, "ACH_WIN.png" })
+            {
+                File.WriteAllBytes(Path.Combine(directory.FullName, name), []);
+            }
+
+            var achievement = new Achievement { Id = "ACH_WIN" };
+            SteamworksBulkExport.AssignIcons([achievement], directory.FullName);
+
+            Assert.That(Path.GetFileName(achievement.IconPath), Is.EqualTo(achievedName).IgnoreCase);
+            Assert.That(Path.GetFileName(achievement.UnachievedIconPath), Is.EqualTo(unachievedName).IgnoreCase);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
 }

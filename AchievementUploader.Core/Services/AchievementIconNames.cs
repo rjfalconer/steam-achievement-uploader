@@ -2,7 +2,9 @@ namespace AchievementUploader.Services;
 
 public static class AchievementIconNames
 {
-    private const string UnachievedSuffix = "_unachieved";
+    internal const string UnachievedSuffix = "_unachieved";
+    internal const string SteamworksAchievedSuffix = "_ACHIEVED";
+    internal const string SteamworksUnachievedSuffix = "_UNACHIEVED";
 
     public static string UnachievedJpeg(string stem) => $"{stem}{UnachievedSuffix}.jpg";
 

@@ -6,6 +6,8 @@ namespace AchievementUploader.Services;
 
 public static class SteamworksBulkExport
 {
+    private static readonly string[] IconExtensions = [".png", ".jpg", ".jpeg"];
+
     public static void Write(
         uint appId, IReadOnlyCollection<Achievement> achievements, string outputDirectory,
         bool generateUnachieved = false,
@@ -82,11 +84,22 @@ public static class SteamworksBulkExport
 
     public static void AssignIcons(IEnumerable<Achievement> achievements, string folder, CancellationToken cancellationToken = default)
     {
+        var files = Directory.Exists(folder) ? Directory.EnumerateFiles(folder) : [];
+        var filesByStem = files.ToLookup(Path.GetFileNameWithoutExtension, StringComparer.Ordinal);
         var sourceFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var achievement in achievements)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            AssignIcons(achievement, folder);
+            var id = achievement.Id;
+            if (!AchievementIconNames.IsValid(id))
+            {
+                throw new InvalidDataException($"The API name '{id}' cannot be used as an icon filename.");
+            }
+
+            achievement.IconPath = FindIcon(folder, filesByStem, id + AchievementIconNames.SteamworksAchievedSuffix) ??
+                FindIcon(folder, filesByStem, id);
+            achievement.UnachievedIconPath = FindIcon(folder, filesByStem, id + AchievementIconNames.SteamworksUnachievedSuffix) ??
+                FindIcon(folder, filesByStem, id + AchievementIconNames.UnachievedSuffix);
             foreach (var source in new[] { achievement.IconPath, achievement.UnachievedIconPath })
             {
                 if (source is not null && !sourceFiles.Add(source))
@@ -96,18 +109,6 @@ public static class SteamworksBulkExport
                 }
             }
         }
-    }
-
-    public static void AssignIcons(Achievement achievement, string folder)
-    {
-        if (!AchievementIconNames.IsValid(achievement.Id))
-        {
-            throw new InvalidDataException($"The API name '{achievement.Id}' cannot be used as an icon filename.");
-        }
-
-        achievement.IconPath = FindIcon(folder, $"{achievement.Id}_ACHIEVED") ?? FindIcon(folder, achievement.Id);
-        achievement.UnachievedIconPath = FindIcon(folder, $"{achievement.Id}_UNACHIEVED") ??
-            FindIcon(folder, $"{achievement.Id}_unachieved");
     }
 
     private static void WritePackage(
@@ -154,14 +155,28 @@ public static class SteamworksBulkExport
         }
     }
 
-    private static string? FindIcon(string folder, string fileName)
+    private static string? FindIcon(string folder, ILookup<string?, string> filesByStem, string stem)
     {
-        foreach (var extension in new[] { ".png", ".jpg", ".jpeg" })
+        foreach (var extension in IconExtensions)
         {
-            var path = Path.Combine(folder, fileName + extension);
+            var path = Path.Combine(folder, stem + extension);
             if (File.Exists(path))
             {
                 return path;
+            }
+
+            var matches = filesByStem[stem]
+                .Where(file => extension.Equals(Path.GetExtension(file), StringComparison.OrdinalIgnoreCase))
+                .Take(2)
+                .ToArray();
+            if (matches.Length > 1)
+            {
+                throw new InvalidDataException($"More than one icon matches '{stem}{extension}'. Keep a single file for that icon.");
+            }
+
+            if (matches.Length == 1)
+            {
+                return matches[0];
             }
         }
 
@@ -198,8 +213,8 @@ public static class SteamworksBulkExport
             var hasAchieved = achievement.IconPath is not null;
             var hasUnachieved = achievement.UnachievedIconPath is not null || (generateUnachieved && hasAchieved);
             if (((hasAchieved || hasUnachieved) && !AchievementIconNames.IsValid(achievement.Id)) ||
-                (hasAchieved && !iconNames.Add($"{achievement.Id}_ACHIEVED.png")) ||
-                (hasUnachieved && !iconNames.Add($"{achievement.Id}_UNACHIEVED.png")))
+                (hasAchieved && !iconNames.Add($"{achievement.Id}{AchievementIconNames.SteamworksAchievedSuffix}.png")) ||
+                (hasUnachieved && !iconNames.Add($"{achievement.Id}{AchievementIconNames.SteamworksUnachievedSuffix}.png")))
             {
                 throw new InvalidDataException($"The API name '{achievement.Id}' cannot be used as a unique icon filename.");
             }
@@ -213,8 +228,8 @@ public static class SteamworksBulkExport
             return;
         }
 
-        var achieved = Path.Combine(export, $"{achievement.Id}_ACHIEVED.png");
-        var unachieved = Path.Combine(export, $"{achievement.Id}_UNACHIEVED.png");
+        var achieved = Path.Combine(export, $"{achievement.Id}{AchievementIconNames.SteamworksAchievedSuffix}.png");
+        var unachieved = Path.Combine(export, $"{achievement.Id}{AchievementIconNames.SteamworksUnachievedSuffix}.png");
         if (achievement.IconPath is not null)
         {
             AchievementIcons.WriteSteamworksPng(achievement.IconPath, achieved);
