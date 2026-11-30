@@ -12,6 +12,8 @@ Steam achievements require both a coloured "achieved" icon and a greyscale "unac
 
 ## Usage
 
+Install the .NET 10 SDK to build and run the application.
+
 1. Place your achievement images in the `data` folder with numeric names (e.g., `1.jpg`, `abc.jpg`, `123.jpg`)
 2. Run the application:
    ```bash

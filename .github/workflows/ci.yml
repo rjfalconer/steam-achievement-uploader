@@ -11,23 +11,28 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - name: Configure git
-      run: git config --global core.autocrlf false
+    - uses: actions/checkout@v7
 
-    - uses: actions/checkout@v4
+    - name: Check tracked line endings
+      run: |
+        git add --renormalize .
+        git diff --cached --exit-code
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: '8.0.x'
+        global-json-file: global.json
 
     - name: Restore dependencies
       run: dotnet restore AchievementUploader.sln
 
+    - name: Check C# whitespace
+      run: |
+        echo "If this fails run 'dotnet format whitespace AchievementUploader.sln'"
+        dotnet format whitespace AchievementUploader.sln --verify-no-changes --no-restore
+
     - name: Build
       run: dotnet build AchievementUploader.sln --no-restore --configuration Release
 
-    - name: Run linting
-      run: |
-        echo "If this fails run 'dotnet format whitespace AchievementUploader.sln'"
-        dotnet format --verify-no-changes --verbosity diagnostic whitespace AchievementUploader.sln
+    - name: Test
+      run: dotnet test AchievementUploader.sln --no-build --configuration Release

@@ -1,11 +1,9 @@
 ﻿using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
-using AchievementUploader.Models;
 using Shouldly;
 
 namespace AchievementUploader.Test;
 
-public class SerializationTests
+public class SerialisationTests
 {
     private record Nested(string Name);
 

@@ -6,7 +6,7 @@ A C# command-line tool that automates the process of defining achievements for S
 
 ## Requirements
 
-- .NET 8.0 or later
+- .NET 10 SDK
 - Valid Steam Partner account with access to the app
 
 ## Installation
