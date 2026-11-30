@@ -8,8 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Magick.NET-Q16-AnyCPU" Version="15.1.1" />
-    <PackageReference Include="Magick.NET.Core" Version="15.1.1" />
+    <ProjectReference Include="..\AchievementUploader.Core\AchievementUploader.Core.csproj" />
   </ItemGroup>
 
 </Project>

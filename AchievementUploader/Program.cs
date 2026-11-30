@@ -109,7 +109,7 @@ internal class Program
             if (generateImages)
             {
                 Console.WriteLine();
-                ImageProcessorService.ProcessAchievementImages(images!);
+                ImageProcessorService.ProcessAchievementImages(images!, cancellationToken);
                 Console.WriteLine();
             }
 
