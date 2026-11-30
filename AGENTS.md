@@ -6,4 +6,6 @@ Set the author of commits you create to Richard Falconer <dev@rjfalconer.com>. A
 
 ## Language
 
-Use British English in project-owned names, comments, interface text, documentation, commit messages and pull request descriptions. Preserve the published spelling of external APIs, file formats, commands and interface labels.
+Use British English in project-owned names, comments, interface text, documentation, commit messages, and pull request descriptions. Preserve the published spelling of external APIs, file formats, commands, and interface labels.
+
+When writing or editing project prose, follow the [Oxford comma rule in the README](README.md#agent-instructions).
