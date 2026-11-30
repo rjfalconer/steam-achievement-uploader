@@ -6,9 +6,9 @@ namespace AchievementUploader.Services;
 
 public class CsvParser
 {
-    public static async Task<List<Achievement>> ParseAchievementsAsync(string csvFilePath)
+    public static async Task<List<Achievement>> ParseAchievementsAsync(string csvFilePath, CancellationToken cancellationToken = default)
     {
-        var content = await File.ReadAllTextAsync(csvFilePath, Encoding.UTF8);
+        var content = await File.ReadAllTextAsync(csvFilePath, Encoding.UTF8, cancellationToken);
         using var csv = CsvReader.FromText(content, new CsvReaderOptions
         {
             HasHeader = true,
@@ -18,6 +18,7 @@ public class CsvParser
         var achievements = new List<Achievement>();
         while (csv.Read())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var hidden = csv.GetString(3).Trim();
             achievements.Add(new Achievement
             {

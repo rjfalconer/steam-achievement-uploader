@@ -1,5 +1,4 @@
 using System.CommandLine;
-using System.CommandLine.Parsing;
 using AchievementUploader.Models;
 using AchievementUploader.Services;
 
@@ -60,26 +59,23 @@ internal class Program
             permissionOption
         };
 
-        rootCommand.SetAction(p => ProcessAchievements(
+        rootCommand.SetAction((p, cancellationToken) => ProcessAchievements(
             p.GetRequiredValue(csvFileOption),
             p.GetValue(imagesDirectoryOption),
             p.GetRequiredValue(sessionIdOption),
             p.GetRequiredValue(steamLoginSecureOption),
             p.GetRequiredValue(appIdOption),
             p.GetValue(generateImagesOption),
-            p.GetValue(permissionOption))
+            p.GetValue(permissionOption),
+            cancellationToken)
         );
 
-        var parseResult = rootCommand.Parse(args);
-        foreach (var error in parseResult.Errors)
-        {
-            await Console.Error.WriteLineAsync(error.Message);
-        }
-
-        return await parseResult.InvokeAsync();
+        return await rootCommand.Parse(args).InvokeAsync();
     }
 
-    private static async Task ProcessAchievements(string csv, string? images, string sessionId, string steamLoginSecure, string appId, bool generateImages, int permission)
+    private static async Task<int> ProcessAchievements(
+        string csv, string? images, string sessionId, string steamLoginSecure, string appId, bool generateImages,
+        int permission, CancellationToken cancellationToken)
     {
         try
         {
@@ -89,22 +85,24 @@ internal class Program
 
             if (!File.Exists(csv))
             {
-                Console.WriteLine($"Error: CSV file not found: \n\"{csv}\", relative to current directory: \n\"{Environment.CurrentDirectory}\"");
-                Console.WriteLine("Press any key to continue...");
-                Console.ReadKey();
-                return;
+                Console.Error.WriteLine($"CSV file not found: {Path.GetFullPath(csv)}");
+                return 1;
             }
 
-            if (generateImages && !Directory.Exists(images))
+            if ((generateImages || images is not null) && !Directory.Exists(images))
             {
-                Console.WriteLine($"Error: Images not found: \n\"{images}\", relative to current directory \n\"{Environment.CurrentDirectory}\"");
-                Console.WriteLine("Press any key to continue...");
-                Console.ReadKey();
-                return;
+                Console.Error.WriteLine("Provide an existing directory with --images.");
+                return 1;
+            }
+
+            if (permission is < 0 or > 2)
+            {
+                Console.Error.WriteLine("--permission must be 0 (client), 1 (game server), or 2 (official game server).");
+                return 1;
             }
 
             Console.Write("Parsing CSV file... ");
-            var achievements = await CsvParser.ParseAchievementsAsync(csv);
+            var achievements = await CsvParser.ParseAchievementsAsync(csv, cancellationToken);
             Console.WriteLine($"found {achievements.Count} achievements");
 
             // Generate greyscale images if requested
@@ -125,12 +123,16 @@ internal class Program
             using var steamClient = new SteamApiClient(session);
             var uploadService = new AchievementUploadService(steamClient, images, permission);
 
-            await uploadService.ProcessAchievementsAsync(achievements);
+            return await uploadService.ProcessAchievementsAsync(achievements, cancellationToken) ? 0 : 1;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return 130;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error: {ex.Message}");
-            Console.WriteLine(ex.StackTrace);
+            Console.Error.WriteLine($"Error: {ex.Message}");
+            return 1;
         }
     }
 }

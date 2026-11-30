@@ -2,99 +2,102 @@ using AchievementUploader.Models;
 
 namespace AchievementUploader.Services;
 
-public class AchievementUploadService
+public class AchievementUploadService(SteamApiClient steamClient, string? imagesFolder, int permission = 0)
 {
-    private readonly SteamApiClient _steamClient;
-    private readonly string? _imagesFolder;
-    private readonly int _permission; // 0 = Client, 1 = GameServer, 2 = "Official Game Server"
-
-    public AchievementUploadService(SteamApiClient steamClient, string? imagesFolder, int permission = 0)
+    public async Task<bool> ProcessAchievementsAsync(
+        List<Achievement> achievements, CancellationToken cancellationToken = default)
     {
-        _steamClient = steamClient;
-        _imagesFolder = imagesFolder;
-        _permission = permission;
-    }
+        ValidateInput(achievements);
+        if (achievements.Count == 0)
+        {
+            Console.Error.WriteLine("The CSV contains no achievements.");
+            return false;
+        }
 
-    public async Task<bool> ProcessAchievementsAsync(List<Achievement> achievements)
-    {
-        var existing = await _steamClient.FetchAchievementsAsync();
-
-        Console.WriteLine($"Processing {achievements.Count} over existing {existing.Count} achievements...");
+        var existing = await steamClient.FetchAchievementsAsync(cancellationToken);
+        Console.WriteLine($"Processing {achievements.Count} over {existing.Count} existing achievements.");
+        var failures = 0;
 
         foreach (var achievement in achievements)
         {
-            Console.WriteLine($"\nProcessing achievement: {achievement.Id} - {achievement.DisplayName}");
-
+            Console.WriteLine($"Processing {achievement.Id} - {achievement.DisplayName}");
             try
             {
-                // Check if achievement already exists
-                int statId, bitId;
-                if (existing.TryGetValue(achievement.Id, out var existingAchievement))
+                var (statId, bitId) = existing.TryGetValue(achievement.Id, out var saved)
+                    ? (saved.StatId, saved.BitId ?? 0)
+                    : await CreateAsync(cancellationToken);
+
+                if (!await steamClient.SaveAchievementAsync(achievement, statId, bitId, permission, cancellationToken))
                 {
-                    Console.WriteLine("  Achievement exists, updating...");
-                    statId = existingAchievement.StatId;
-                    bitId = existingAchievement.BitId ?? 0;
+                    Console.Error.WriteLine($"Steamworks did not save {achievement.Id}.");
+                    failures++;
                 }
-                else
+                else if (imagesFolder is not null &&
+                    !await UploadImagesAsync(achievement, imagesFolder, statId, bitId, cancellationToken))
                 {
-                    Console.WriteLine("  Creating new achievement...");
-                    (statId, bitId, _) = await _steamClient.CreateNewAchievementAsync();
+                    failures++;
                 }
-
-                // Save achievement data
-                var saveResult = await _steamClient.SaveAchievementAsync(achievement, statId, bitId, _permission);
-                if (!saveResult)
-                {
-                    Console.WriteLine($"  Failed to save achievement: {achievement.DisplayName}");
-                }
-
-                if (_imagesFolder is not null)
-                {
-                    achievement.IconPath = Path.Combine(_imagesFolder, $"{achievement.Id}.jpg");
-                    achievement.UnachievedIconPath = Path.Combine(_imagesFolder, $"{achievement.Id}_unachieved.jpg");
-                    if (File.Exists(achievement.IconPath))
-                    {
-                        // Upload achieved icon
-                        var achievedUpload = await _steamClient.UploadImageAsync(achievement.IconPath, statId, bitId, false);
-                        if (!achievedUpload.Success)
-                        {
-                            Console.WriteLine($"  Error uploading achieved icon: {achievedUpload.Error}");
-                        }
-
-                        await Task.Delay(1000); // Seems images fail to upload if done too quickly, but still return success
-                    }
-                    else
-                    {
-                        Console.WriteLine($"Warning: Achievement icon not found: {achievement.IconPath}");
-                    }
-
-                    if (File.Exists(achievement.UnachievedIconPath))
-                    {
-                        // Upload unachieved icon
-                        var unachievedUpload = await _steamClient.UploadImageAsync(achievement.UnachievedIconPath, statId, bitId, true);
-                        if (!unachievedUpload.Success)
-                        {
-                            Console.WriteLine($"  Error uploading unachieved icon: {unachievedUpload.Error}");
-                        }
-
-                        await Task.Delay(1000); // Seems images fail to upload if done too quickly, but still return success
-                    }
-                    else
-                    {
-                        Console.WriteLine($"Warning: Unachieved icon not found: {achievement.UnachievedIconPath}");
-                    }
-                }
-
-                // Add delay between requests to be respectful to the API
-                await Task.Delay(1000);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                Console.WriteLine($"  Error processing achievement {achievement.Id}: {ex}");
+                Console.Error.WriteLine($"Could not process {achievement.Id}. {ex.Message}");
+                failures++;
             }
+
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
         }
 
-        Console.WriteLine("\nProcessing complete!");
-        return true;
+        Console.WriteLine($"Completed {achievements.Count - failures} of {achievements.Count} achievements.");
+        return failures == 0;
+    }
+
+    private async Task<(int StatId, int BitId)> CreateAsync(CancellationToken cancellationToken)
+    {
+        var created = await steamClient.CreateNewAchievementAsync(cancellationToken);
+        return (created.StatId, created.BitId);
+    }
+
+    private async Task<bool> UploadImagesAsync(
+        Achievement achievement, string folder, int statId, int bitId, CancellationToken cancellationToken)
+    {
+        achievement.IconPath = Path.Combine(folder, $"{achievement.Id}.jpg");
+        achievement.UnachievedIconPath = Path.Combine(folder, $"{achievement.Id}_unachieved.jpg");
+        var complete = true;
+        foreach (var (path, unachieved) in new[] { (achievement.IconPath, false), (achievement.UnachievedIconPath, true) })
+        {
+            if (!File.Exists(path))
+            {
+                Console.Error.WriteLine($"Achievement icon not found: {path}");
+                continue;
+            }
+
+            var result = await steamClient.UploadImageAsync(path, statId, bitId, unachieved, cancellationToken);
+            if (!result.Success)
+            {
+                Console.Error.WriteLine($"Could not upload {Path.GetFileName(path)}. {result.Error}");
+                complete = false;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+        }
+
+        return complete;
+    }
+
+    private void ValidateInput(List<Achievement> achievements)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var achievement in achievements)
+        {
+            if (string.IsNullOrWhiteSpace(achievement.Id) || !ids.Add(achievement.Id))
+            {
+                throw new InvalidDataException("Each achievement must have a nonempty, unique API name.");
+            }
+
+            if (imagesFolder is not null && !AchievementIconNames.IsValid(achievement.Id))
+            {
+                throw new InvalidDataException($"The API name '{achievement.Id}' cannot be used as an icon filename.");
+            }
+        }
     }
 }
