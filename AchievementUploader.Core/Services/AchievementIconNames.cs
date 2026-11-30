@@ -1,6 +1,6 @@
 namespace AchievementUploader.Services;
 
-internal static class AchievementIconNames
+public static class AchievementIconNames
 {
     public static bool IsValid(string id)
     {
