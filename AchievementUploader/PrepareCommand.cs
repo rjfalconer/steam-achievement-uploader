@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.ComponentModel;
 using AchievementUploader.Models;
 using AchievementUploader.Services;
 
@@ -16,9 +17,10 @@ internal static class PrepareCommand
         var output = new Option<DirectoryInfo>("--output") { Description = "New folder for the Steamworks import files", Required = true };
         var images = new Option<DirectoryInfo?>("--images") { Description = "Optional folder containing achievement icons" };
         var permission = new Option<SteamAchievementPermission>("--permission") { Description = "Who can unlock achievements from --csv" };
+        var open = new Option<bool>("--open-steamworks") { Description = "Open Steamworks in your default browser for sign-in and import" };
 
         var command = new Command("prepare", "Prepare an import for the Steamworks achievements editor");
-        foreach (var option in new Option[] { definitions, localisation, setLocalisation, csv, appId, output, images, permission })
+        foreach (var option in new Option[] { definitions, localisation, setLocalisation, csv, appId, output, images, permission, open })
         {
             command.Options.Add(option);
         }
@@ -80,6 +82,18 @@ internal static class PrepareCommand
 
                 Console.WriteLine($"Prepared {count} achievements in {destination.FullName}.");
                 Console.WriteLine("Review and upload the files in Steamworks under Bulk Import/Export.");
+                Console.WriteLine(SteamworksPortal.AchievementsEditor(app));
+                if (result.GetValue(open))
+                {
+                    try
+                    {
+                        SteamworksPortal.OpenAchievementsEditor(app);
+                    }
+                    catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or PlatformNotSupportedException)
+                    {
+                        Console.Error.WriteLine($"Could not open Steamworks in your browser. Open the URL above. {ex.Message}");
+                    }
+                }
 
                 return 0;
             }

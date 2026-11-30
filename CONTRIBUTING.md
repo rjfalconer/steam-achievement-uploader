@@ -21,13 +21,15 @@ Git stores LF for tracked text files. The checkout attributes and EditorConfig g
 
 ## Project layout
 
-- `AchievementUploader.Core` owns the achievement model, CSV parsing and icon generation.
+- `AchievementUploader.Core` owns the achievement model, CSV parsing and icon preparation.
 - `AchievementUploader` hosts the CLI and the Steamworks portal client.
-- `AchievementUploader.Test` covers CSV parsing, image generation, serialisation and the upload request contract. The HTTP tests use fixtures and require no Steam credentials.
+- `AchievementUploader.Test` covers CSV parsing, artwork preparation, serialisation and the upload request contract. The HTTP tests use fixtures and require no Steam credentials.
 
 ## Steamworks requests
 
-The uploader uses the supplied Steamworks session cookies to call `/apps/fetchachievements/{appid}`, `/apps/newachievement/{appid}` and `/apps/saveachievement/{appid}` on `partner.steamgames.com`. It uploads icons to `/images/uploadachievement`.
+`prepare` prints the editor URL and optionally opens it in the default browser. The browser handles sign-in and import using its Steamworks session.
+
+The direct uploader uses the supplied Steamworks session cookies to call `/apps/fetchachievements/{appid}`, `/apps/newachievement/{appid}` and `/apps/saveachievement/{appid}` on `partner.steamgames.com`. It uploads icons to `/images/uploadachievement`.
 
 ## Achievement Sets
 

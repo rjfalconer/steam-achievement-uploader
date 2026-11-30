@@ -10,7 +10,9 @@ Use Steamworks to edit achievements, manage Achievement Sets and review bulk imp
 
 1. In [Steamworks](https://partner.steamgames.com/apps/achievements/), open your app's achievements editor and choose **Bulk Import/Export**. Export definitions, achievement localisation and set localisation as needed.
 2. Edit the CSVs in your repository and run [`prepare`](AchievementUploader/README.md#prepare-a-steamworks-import) to check them and normalise any supplied artwork. This step runs locally without Steam credentials.
-3. Drop the prepared files into **Bulk Import/Export**. Review **Pending Changes**, then save the draft. Publish separately when ready.
+3. Open the editor using the URL printed by `prepare`, or add `--open-steamworks` to open it in your browser automatically. Sign in if prompted. Drop the files into **Bulk Import/Export**, review **Pending Changes**, then save the draft. Publish separately when ready.
+
+See [Steamworks sign-in](AchievementUploader/README.md#steamworks-sign-in) for both upload workflows.
 
 ![Steamworks Bulk Import/Export controls for definitions, achievement localisation and set localisation](doc/steamworks-bulk-export.jpg)
 

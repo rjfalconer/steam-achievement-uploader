@@ -34,6 +34,14 @@ Upload the resulting files under **Bulk Import/Export**. Review **Pending Change
 
 Review the preview even when importing a fresh export. In the demo, Steamworks accepted all three CSVs. It listed the custom set and its achievement as unmodified and put three base-game achievements under **To Modify**. The import was left unsaved.
 
+## Steamworks sign-in
+
+**Browser sign-in for bulk import.** After preparing the files, the CLI prints the link to your app's achievements editor. Add `--open-steamworks` to open that link in your default browser. Steamworks uses your existing browser session or prompts you to sign in. Your Steamworks account needs **Edit App Metadata** for the app. The browser holds the session and you upload and review the files there. The CLI prepares the files offline and receives no Steam credentials. [Steamworks account permissions](https://partner.steamgames.com/doc/gettingstarted/managing_users)
+
+**Session cookies for direct upload.** Sign in to Steamworks in your browser using an account with the same app permission. Copy `sessionid` and `steamLoginSecure` from the Steamworks site's browser storage and pass them to the [direct upload command](#direct-upload). The CLI uses those session credentials to send requests to Steamworks on your behalf.
+
+Valve's documented OAuth permissions cover specific Steam Web API services. Achievement administration uses the Steamworks portal session. [Valve's OAuth documentation](https://partner.steamgames.com/doc/webapi_overview/oauth)
+
 ## Achievement Sets
 
 Create sets in **Manage Achievements**. Look up the IDs in **Export Set Localization** and enter them in the definitions CSV's `setid` column. The example definitions contain three base-game achievements with blank set IDs and `SET_EXAMPLE_MILESTONE` assigned to set `1`. Set localisation names the existing set. [Example files](../data/steamworks) · [Valve's Achievement Sets guide](https://partner.steamgames.com/doc/features/achievements/ach_guide#20)
@@ -48,7 +56,7 @@ dotnet run --project AchievementUploader -- prepare --csv data/achievements.csv 
 
 ## Direct upload
 
-For the original cookie-based workflow, use the following command. For current Steamworks work, use [`prepare`](#prepare-a-steamworks-import) or the editor's own import tools.
+This workflow supports existing scripts that send the original project CSV directly to Steamworks. For native CSVs and set assignments, use [`prepare`](#prepare-a-steamworks-import).
 
 ```bash
 dotnet run -- --csv <csv-file> --images <images-directory> --session-id <session-id> --steam-login-secure <steam-login> --app-id <app-id>
