@@ -18,13 +18,13 @@ This repository contains two related tools:
 The main command-line tool that automates the process of defining achievements for Steam applications by:
 - Reading achievement data from CSV files
 - Uploading achievement icons (achieved and unachieved states)
-- Creating or updating achievements via Steam's partner API
+- Creating or updating achievements through the Steamworks portal
 - Optionally generating greyscale _unachieved images automatically
 
 ### [ImageProcessor](ImageProcessor/README.md)
 A standalone utility that generates greyscale (desaturated) versions of achievement images for the unachieved state. This functionality is also available as an option in the main AchievementUploader tool.
 
-## Quick Start
+## Quick start
 
 For most users, the `AchievementUploader` tool with the `--generate-images` option provides a complete solution:
 
