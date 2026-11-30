@@ -32,4 +32,4 @@ The uploader uses the supplied Steamworks session cookies to call `/apps/fetchac
 
 ## Achievement Sets
 
-The `prepare` command produces the documented definition and English localisation CSVs. The definition CSV can point at an existing set via `setid`. Set creation, visibility and DLC restrictions are managed in Steamworks. Review imports on an app you have permission to edit before publishing its draft. [Valve's achievement editor guide](https://partner.steamgames.com/doc/features/achievements/ach_guide#20)
+The `prepare` command preserves Steamworks exports, including annotated headers and extra language columns. The [sample exports](data/steamworks) show Steam's native format and a custom `setid`. Keep native preparation local and use Steamworks to review imports, create sets and configure visibility. [Valve's achievement editor guide](https://partner.steamgames.com/doc/features/achievements/ach_guide#20)

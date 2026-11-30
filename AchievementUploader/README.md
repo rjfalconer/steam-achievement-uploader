@@ -1,8 +1,6 @@
 # Steam Achievement Uploader
 
-A C# command-line tool that automates the process of defining achievements for Steam applications. This tool eliminates the manual work of uploading achievements through the Steam Partner portal by bulk processing CSV data and images.
-
-![](../doc/partner-screenshot.jpg)
+A C# command-line tool for validating Steamworks achievement CSVs and preparing artwork for bulk import.
 
 ## Requirements
 
@@ -18,29 +16,39 @@ A C# command-line tool that automates the process of defining achievements for S
    dotnet build
    ```
 
+## Prepare a Steamworks import
+
+Export the CSVs from **Bulk Import/Export** in Steamworks. Keep the native headers, which may include help text in parentheses. The `prepare` command checks the files and copies them unchanged, preserving per-achievement settings and every language column. Run this example from the repository root using the included demo exports.
+
+```sh
+dotnet run --project AchievementUploader -- prepare --definitions data/steamworks/123456-achievements-definitions.csv --localisation data/steamworks/123456-achievements-localisation.csv --set-localisation data/steamworks/123456-achievement-sets-localisation.csv --images data --app-id 123456 --output steamworks-import
+```
+
+For your app, supply your own app ID, definitions and a new output directory. `--localisation`, `--set-localisation` and `--images` are optional. When uploading definitions alongside translations or icons, Steamworks applies them only to achievements in those definitions. Set IDs and linked stats must already exist in the target app. Steamworks checks them when you import. [Valve's bulk import guide](https://partner.steamgames.com/doc/features/achievements/ach_guide#20)
+
+Use Valve's exported `-localization.csv` files as inputs or name your own files `-localisation.csv`. Steamworks accepted both spellings for achievement and set localisation in the demo import preview. `prepare` writes the British spelling and preserves the CSV contents.
+
+Use `--images` with PNG or JPEG source files. Name them `<api_name>_ACHIEVED` and `<api_name>_UNACHIEVED` with their extension. The command also reads the original project names `<api_name>` and `<api_name>_unachieved`. It fits the artwork into 256 × 256 PNGs and writes it with Steamworks' suffixes. `--generate-images` fills missing unachieved icons locally. Steamworks can also generate them when you import.
+
+Upload the resulting files under **Bulk Import/Export**. Review **Pending Changes** before choosing **Save imported data**. Saving updates the app draft. Publish separately when ready.
+
+Review the preview even when importing a fresh export. In the demo, Steamworks accepted all three CSVs. It listed the custom set and its achievement as unmodified and put three base-game achievements under **To Modify**. The import was left unsaved.
+
 ## Achievement Sets
 
-Use `prepare` to create files for the Steamworks achievements editor. Run this from the repository root with your app ID and a new output directory.
+Create sets in **Manage Achievements**. Look up the IDs in **Export Set Localization** and enter them in the definitions CSV's `setid` column. The example definitions contain three base-game achievements with blank set IDs and `SET_EXAMPLE_MILESTONE` assigned to set `1`. Set localisation names the existing set. [Example files](../data/steamworks) · [Valve's Achievement Sets guide](https://partner.steamgames.com/doc/features/achievements/ach_guide#20)
+
+## Convert the original project CSV
+
+If you already use the original `ID,Display Name,Description,Hidden` format, run `prepare` once with `--csv` in place of `--definitions` to produce native files. Optional fields after `Hidden` carry the linked stat and its integer minimum and maximum. An optional `setid` column assigns a row to an existing set and can appear in any position after the four required columns. Set `--permission` to the original grant permission (`0` for Client, `1` for GameServer or `2` for OfficialGameServer). Use an export to preserve archive status and existing translations when editing a Steamworks configuration.
 
 ```sh
 dotnet run --project AchievementUploader -- prepare --csv data/achievements.csv --images data --app-id 123456 --output steamworks-import
 ```
 
-1. Open the app's achievements editor in Steamworks and choose **Bulk Import/Export**.
-2. Select the generated definitions CSV, localisation CSV and any PNGs.
-3. Review **Pending Changes** before choosing **Save imported data**. Saving updates the app draft. Publish separately when ready.
-
-Create new sets in Steamworks and look up their IDs in **Export Set Localization**. Add a `setid` column after the four required columns in the input CSV. Leave it blank for the base game set. Keep the existing IDs and definition settings for rows you are updating, since importing can change them.
-
-```csv
-ID,Display Name,Description,Hidden,setid
-ACH_FIRST_WIN,First win,Win a game,false,
-ACH_DLC_WIN,Expedition win,Finish an expedition,false,42
-```
-
-`--images` accepts PNG and JPEG files named after each achievement's API name. The export fits each image into a square 256×256 PNG. Add `--generate-images` to fill in missing unachieved icons. See [Valve's achievement editor guide](https://partner.steamgames.com/doc/features/achievements/ach_guide#20).
-
 ## Direct upload
+
+For the original cookie-based workflow, use the following command. For current Steamworks work, use [`prepare`](#prepare-a-steamworks-import) or the editor's own import tools.
 
 ```bash
 dotnet run -- --csv <csv-file> --images <images-directory> --session-id <session-id> --steam-login-secure <steam-login> --app-id <app-id> [--generate-images]

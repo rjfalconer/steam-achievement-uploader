@@ -1,0 +1,9 @@
+﻿api_name (required; must match an api_name from the definitions CSV),field (name or description),english
+1000,name,Starting strong
+1000,description,Complete the tutorial
+2000,name,Complete the advanced tutorial
+2000,description,"""Description with a quote"""
+3000,name,Wow!
+3000,description,Do an amazing thing
+SET_EXAMPLE_MILESTONE,name,First milestone
+SET_EXAMPLE_MILESTONE,description,Complete the first milestone in the example set.

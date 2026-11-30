@@ -1,54 +1,40 @@
 # Steam Achievement Uploader
 
-Steamworks supports bulk achievement imports and exports. This repository provides tools for Steam app developers who want to turn local achievement data and artwork into files for Steamworks.
+Use Steamworks to edit achievements, manage Achievement Sets and review bulk imports. Use this CLI when you keep achievement data in Git, generate it from game content or need to prepare artwork in batches.
 
 ## Projects
 
-This repository contains two related tools:
-
-### [AchievementUploader](AchievementUploader/README.md)
-The main command-line tool that automates the process of defining achievements for Steam applications by:
-- Reading achievement data from CSV files
-- Uploading achievement icons (achieved and unachieved states)
-- Creating or updating achievements through the Steamworks portal
-- Optionally generating greyscale _unachieved images automatically
-
-### [ImageProcessor](ImageProcessor/README.md)
-A standalone utility that generates greyscale (desaturated) versions of achievement images for the unachieved state. This functionality is also available as an option in the main AchievementUploader tool.
+- [AchievementUploader](AchievementUploader/README.md) validates Steamworks CSVs, preserves them byte for byte and optionally prepares PNGs for the editor. It can also convert the project's original CSV format.
+- [ImageProcessor](ImageProcessor/README.md) generates greyscale copies of achievement artwork locally.
 
 ## Quick start
 
-For most users, the `AchievementUploader` tool with the `--generate-images` option provides a complete solution:
+1. In [Steamworks](https://partner.steamgames.com/apps/achievements/), open your app's achievements editor and choose **Bulk Import/Export**. Export definitions, achievement localisation and set localisation as needed.
+2. Edit the CSVs in your repository and run [`prepare`](AchievementUploader/README.md#prepare-a-steamworks-import) to check them and normalise any supplied artwork. This step runs locally without Steam credentials.
+3. Drop the prepared files into **Bulk Import/Export**. Review **Pending Changes**, then save the draft. Publish separately when ready.
 
-1. Visit [Steamworks](https://partner.steamgames.com/apps/achievements/) and sign in. 
-1. Open your browser dev tools (probably F12) and look for "Storage" or "Cookies"
-1. Make a note of the values of `sessionid` and `steamLoginSecure`. The app will use these values to authenticate as you.
-1. Navigate to the `AchievementUploader` directory
-1. Build the project: `dotnet build`
-1. Run with your data: 
-   ```bash
-   dotnet run -- --csv achievements.csv --images ./achievements --session-id <your-session> --steam-login-secure <your-login> --app-id <your-app-id> --generate-images
-   ```
-
-See the [AchievementUploader README](AchievementUploader/README.md) for detailed usage instructions.
+![Steamworks Bulk Import/Export controls for definitions, achievement localisation and set localisation](doc/steamworks-bulk-export.jpg)
 
 ## Achievement Sets
 
 Steamworks groups achievements into sets for the base game, DLC or other content. Create each custom set in **Manage Achievements** before importing its achievements.
 
-![Steamworks guide excerpt showing where to create and name a set](doc/steamworks-creating-a-set.jpg)
+![Valve's guide showing where to create and name a set](doc/steamworks-creating-a-set.jpg)
 
-Use the existing set ID in the definitions CSV's `setid` column. Leave the column blank for base-game achievements.
+Choose **Developer-only** for a test set. Look up its ID in **Export Set Localization** and use it in the definitions CSV's `setid` column. Leave the column blank for base-game achievements.
 
 ![Steamworks guide excerpt showing the setid column in Achievement Definitions CSV](doc/steamworks-set-id-csv.jpg)
 
-Screenshots from [Valve's Steamworks achievement guide](https://partner.steamgames.com/doc/features/achievements/ach_guide#20). The [Achievement Sets guide](AchievementUploader/README.md#achievement-sets) shows how to prepare import files from this repository's CSV format. See the [Steamworks workflow comparison](doc/steamworks-achievement-workflow.md) for when to use each workflow.
+Valve documents [how to create a set and assign achievements to it](https://partner.steamgames.com/doc/features/achievements/ach_guide#20). In the example below, **First milestone** belongs to the developer-only set **Achievement Set Examples**.
+
+![First milestone in a demo achievement set](doc/steamworks-example-set.jpg)
 
 ## Sample data
 
-The repository includes sample data to demonstrate the expected format:
-- `data/achievements.csv` - Example achievement definitions
-- `data/` - Sample achievement icons
+- [Steamworks CSV examples](data/steamworks) include base-game rows and the **First milestone** achievement in set `1`. Use your own app's set ID before importing.
+- [Sample artwork](data) and the [original CSV example](data/achievements.csv) demonstrate image preparation and migration.
+
+See the [Steamworks workflow comparison](doc/steamworks-achievement-workflow.md) for where CLI automation adds value.
 
 ## Requirements
 
