@@ -1,8 +1,6 @@
-using System.Globalization;
 using System.Text;
 using AchievementUploader.Models;
 using CsvHelper;
-using CsvHelper.Configuration;
 
 namespace AchievementUploader.Services;
 
@@ -11,36 +9,33 @@ public class CsvParser
     public static async Task<List<Achievement>> ParseAchievementsAsync(string csvFilePath)
     {
         var content = await File.ReadAllTextAsync(csvFilePath, Encoding.UTF8);
-        using var reader = new StringReader(content);
-        var config = new CsvConfiguration(CultureInfo.InvariantCulture)
+        using var csv = CsvReader.FromText(content, new CsvReaderOptions
         {
-            HasHeaderRecord = true,
-            BadDataFound = null, // Ignore bad data
-            MissingFieldFound = null, // Ignore missing fields
-        };
+            HasHeader = true,
+            Separator = ',',
+        });
 
-        using var csv = new CsvReader(reader, config);
-        csv.Context.RegisterClassMap<AchievementMap>();
-
-        return csv.GetRecords<Achievement>().ToList();
-    }
-}
-
-public class AchievementMap : ClassMap<Achievement>
-{
-    public AchievementMap()
-    {
-        Map(m => m.Id).Index(0);
-        Map(m => m.DisplayName).Index(1);
-        Map(m => m.Description).Index(2);
-        Map(m => m.Hidden).Index(3)
-            .Convert(args =>
+        var achievements = new List<Achievement>();
+        while (csv.Read())
+        {
+            var hidden = csv.GetString(3).Trim();
+            achievements.Add(new Achievement
             {
-                var value = args.Row.GetField(3) ?? "false";
-                return value.Trim().ToLowerInvariant() == "true" || value.Trim() == "1";
+                Id = csv.GetString(0),
+                DisplayName = csv.GetString(1),
+                Description = csv.GetString(2),
+                Hidden = hidden.Equals("true", StringComparison.OrdinalIgnoreCase) || hidden == "1",
+                LinkedStat = csv.GetString(4),
+                MinStatValue = ReadStatValue(csv, 5),
+                MaxStatValue = ReadStatValue(csv, 6),
             });
-        Map(m => m.LinkedStat).Index(4).Optional();
-        Map(m => m.MinStatValue).Index(5).Optional().Default(0);
-        Map(m => m.MaxStatValue).Index(6).Optional().Default(0);
+        }
+
+        return achievements;
+    }
+
+    private static int ReadStatValue(CsvReader csv, int column)
+    {
+        return csv.GetSpan(column).IsEmpty ? 0 : csv.Parse<int>(column);
     }
 }
