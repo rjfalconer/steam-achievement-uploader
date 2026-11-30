@@ -12,7 +12,7 @@ internal class Program
         // Get the achievements folder path - check multiple possible locations
         string[] possiblePaths = {
             "data",                          // When running from repository root
-            Path.Combine("..", "..", "..", "..", "data") // When running from bin/Debug/net8.0
+            Path.Combine("..", "..", "..", "..", "data") // When running from the build output directory
         };
         var achievementsPath = possiblePaths.FirstOrDefault(path => Directory.Exists(path));
         if (achievementsPath == null)

@@ -48,5 +48,5 @@ The repository includes sample data to demonstrate the expected format:
 
 ## Requirements
 
-- .NET 8.0 or later
+- .NET 10 SDK
 - Valid Steam Partner account with app access
