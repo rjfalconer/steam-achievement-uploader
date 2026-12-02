@@ -104,6 +104,11 @@ public class AchievementUploadService(SteamApiClient steamClient, string? images
                 continue;
             }
 
+            if (!string.IsNullOrWhiteSpace(achievement.SteamSetId))
+            {
+                throw new InvalidDataException("Use the prepare command to assign achievements to Steamworks sets.");
+            }
+
             validAchievements.Add(achievement);
         }
 
