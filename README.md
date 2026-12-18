@@ -4,13 +4,12 @@ Manage Steamworks achievements and integer stats from the command line. Steam Ac
 
 | Task | Command | Sign-in |
 | --- | --- | --- |
-| [Preview and add missing definitions](#sync-a-steamworks-draft) | `sync` | Steamworks or an offline snapshot |
+| [Review additions and optional achievement updates](#sync-a-steamworks-draft) | `sync` | Steamworks or an offline snapshot |
 | [Rename achievements in place](#rename-achievements-in-place) | `rename` | Steamworks |
 | [Package CSVs, translations, and icons](#prepare-a-steamworks-import) | `prepare` | Only when importing in the browser |
-| [Create or update achievements immediately](#direct-upload) | `--csv` without a subcommand | Steamworks |
 | [Save or forget a Windows session](#sign-in-on-windows) | `login`, `logout` | Sign in once per app |
 
-SAU never publishes changes or edits player progress. [Command reference](doc/commands.md)
+**Every Steamworks edit starts with a dry run.** SAU never publishes changes or edits player progress. [Command reference](doc/commands.md)
 
 ## Try it offline
 
@@ -37,13 +36,19 @@ Sign in to Steamworks, then select **Use this session**. To forget the local ses
 
 ### Sync a Steamworks draft
 
-Keep your [definition CSVs](doc/commands.md#sync-inputs) in a `definitions` folder in source control. Export spreadsheets to CSV first.
+Export spreadsheets to CSV and keep your [definitions](doc/commands.md#sync-inputs) in source control. Preview missing achievements and stats with a folder of CSVs.
 
 ```sh
 dotnet run -- sync --app-id 123456 --use-login --input definitions
 ```
 
-**`sync` and `rename` start with a dry run.** To save a reviewed plan, repeat its command with `--apply` and the printed hash. Sync preserves omitted rows and stops on conflicts. [Save a snapshot for offline checks](doc/commands.md#snapshots-and-backups)
+Use `--csv` for a [single achievement CSV](doc/commands.md#single-file-csv-format). With either input, add `--update` to review edits to existing achievements or `--images` to include [icons](doc/commands.md#icons).
+
+```sh
+dotnet run -- sync --app-id 123456 --use-login --csv achievements.csv --update
+```
+
+**To save**, check the AppID and changes, then repeat the live command with `--apply` and the printed hash. The same rule applies to `rename`. Sync preserves omitted rows and blocks conflicting stats. [Review and recovery](doc/commands.md#review-and-apply)
 
 ### Rename achievements in place
 
@@ -62,14 +67,6 @@ dotnet run -- prepare --app-id 123456 --csv ../data/achievements.csv --output ar
 ```
 
 This packages the sample CSV. For your app, use your own CSV and a new output folder. Drop the files into **Bulk Import/Export** in Steamworks and review **Pending Changes**. [Steamworks CSVs and artwork](doc/commands.md#prepare-an-import) · [Achievement Sets](doc/achievement-sets/README.md)
-
-### Direct upload
-
-**Writes immediately**, including updates to existing achievements. Use your own [single-file CSV](doc/commands.md#single-file-csv-format).
-
-```sh
-dotnet run -- --app-id 123456 --use-login --csv achievements.csv
-```
 
 [Steamworks workflow](doc/steamworks-achievement-workflow.md) · [Contributing](CONTRIBUTING.md)
 

@@ -10,7 +10,7 @@ In the demo import preview, Steamworks accepted all three CSVs, listed the custo
 
 ## Comparing source data with the draft
 
-Use [`sync`](../README.md#sync-a-steamworks-draft) to compare English text, stat definitions, and achievement settings against the editor. Keep the source CSVs in version control. Run an offline comparison against a saved snapshot in CI, then review a fresh live plan before adding rows. Keep artwork and multilingual imports in `prepare`.
+Use [`sync`](../README.md#sync-a-steamworks-draft) to compare English text, stat definitions, and achievement settings against the editor. Keep the source CSVs in version control. Run an offline comparison against a saved snapshot in CI, then review a fresh live plan before saving. Include `--update` to edit existing achievements. Use `--images` for ready-to-upload icons or `prepare` for multilingual files and resized artwork.
 
 For API name changes, [rename the existing achievement](../README.md#rename-achievements-in-place) before importing CSVs with the new name. A numeric API name is a string chosen by the game. It is independent of Steam’s stat and bit IDs. Deleting an achievement can remove it for players who earned it. [Valve’s achievement editor guide](https://partner.steamgames.com/doc/features/achievements/ach_guide)
 

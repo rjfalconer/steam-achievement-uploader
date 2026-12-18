@@ -2,7 +2,7 @@
 
 Run these examples from `AchievementUploader` with the .NET 10 SDK. Replace `123456` in live commands and filenames with your AppID. Run `dotnet run -- --help` for the command list or `dotnet run -- sync --help` for one command’s options.
 
-[Authentication](#authentication) · [Sync inputs](#sync-inputs) · [Snapshots and backups](#snapshots-and-backups) · [Rename](#rename-achievements) · [Prepare](#prepare-an-import) · [Direct upload](#direct-upload)
+[Authentication](#authentication) · [Sync inputs](#sync-inputs) · [Snapshots and backups](#snapshots-and-backups) · [Rename](#rename-achievements) · [Prepare](#prepare-an-import) · [Single-file CSV](#single-file-csv-format)
 
 ## Authentication
 
@@ -10,7 +10,6 @@ Run these examples from `AchievementUploader` with the .NET 10 SDK. Replace `123
 | --- | --- |
 | `prepare`, `sync --current` | None. Use your browser to sign in when importing prepared files. |
 | Live `sync`, `rename` | Pass `--use-login` on Windows or supply both environment variables below. |
-| Direct upload | Pass `--use-login` on Windows or both `--session-id` and `--steam-login-secure`. Arguments can appear in shell history and process listings. |
 
 ### Saved sessions on Windows
 
@@ -33,13 +32,13 @@ Keep both values out of files, command histories, and logs. The [draft editor re
 
 ## Sync inputs
 
-Give `--input` a folder containing only the files below for one app. Supply the stats file, the achievement pair, or both. See the [working example](../data/demo).
+Choose `--csv` for [one achievement CSV](#single-file-csv-format) or `--input` for a folder containing only the files below for one app. Supply the stats file, the achievement pair, or both. See the [working example](../data/demo).
 
 | File | Contents |
 | --- | --- |
 | [`123456-stats.csv`](../data/demo/123456-stats.csv) | INT stats. Leave `max` blank for no upper limit. **Max Change** stays unset and **Aggregated** stays off. |
 | [`123456-achievements-definitions.csv`](../data/demo/123456-achievements-definitions.csv) | API names, set IDs, permissions, visibility, and progress links. |
-| [`123456-achievements-localisation.csv`](../data/demo/123456-achievements-localisation.csv) | English name and description rows for each achievement. Use `prepare` for other languages and artwork. |
+| [`123456-achievements-localisation.csv`](../data/demo/123456-achievements-localisation.csv) | English name and description rows for each achievement. Use `prepare` for other languages. |
 
 A linked progress stat must exist or be in the same batch. Its permission must match the achievement’s. Leave `setid` blank for the base game or use an existing [Achievement Set](achievement-sets/README.md) from the destination app.
 
@@ -49,9 +48,32 @@ A linked progress stat must exist or be in the same batch. Its permission must m
 dotnet run -- sync --app-id 123456 --use-login --input definitions
 ```
 
-SAU matches API names, skips identical definitions, and preserves omitted rows. A conflicting definition or a batch over the app’s limit blocks all additions. Resolve differences in the source or Steamworks.
+SAU matches API names, skips identical definitions, and preserves omitted rows. By default, a difference blocks the whole batch. Existing stats always require manual review in Steamworks. An unknown set, unsupported progress expression, or exceeded achievement limit stops the operation.
 
-To save additions, append `--apply` followed by the exact hash printed by the live dry run. SAU checks the plan again, verifies new stats before adding achievements, and reads back the final draft. Each save is separate. After an interruption, check for unfinished rows and run a fresh comparison.
+To include edits to existing achievements, add `--update` to either input format. Review the changes field by field. A new API name creates a new achievement, so use [rename](#rename-achievements) to change an existing name.
+
+```sh
+dotnet run -- sync --app-id 123456 --use-login --csv achievements.csv --update
+```
+
+| Input | What an approved update can change |
+| --- | --- |
+| `--csv` | English name, description, and visibility. Omitted permissions, set IDs, and progress links retain their current values. Archived status stays unchanged. |
+| `--input` | All fields in the definitions and English localisation CSVs. **A blank set ID moves an achievement to the base game. A blank progress stat removes its link.** |
+
+To save, repeat the live preview command with `--apply` followed by the printed hash. Keep `--update` if you used it. The hash covers the target app, current schema, planned definitions, update choice, and supplied icons. Offline comparisons cannot authorise changes.
+
+**Use one editor at a time.** Both `sync` and `rename` check the draft before and after writes. Another editor can still change the draft between a read and a save. Each save is separate. If interrupted, inspect the draft for unfinished rows, check any artwork, and run a fresh preview.
+
+### Icons
+
+```sh
+dotnet run -- sync --app-id 123456 --use-login --csv achievements.csv --images icons --update
+```
+
+Supply ready-to-upload JPEGs or PNGs in a separate folder. Use `<api_name>` or `<api_name>_achieved` for achieved icons and `<api_name>_unachieved` for locked icons. Each matching file is an explicit upload. Existing achievements require `--update`. Review the filenames and SHA-256 hashes. Omit `--images` to leave artwork alone.
+
+SAU checks that the intended icon reference changed. If Steamworks keeps the same reference, SAU stops because it cannot confirm the upload. Use [prepare](#prepare-an-import) to resize artwork or generate locked icons in the editor.
 
 ### Snapshots and backups
 
@@ -67,7 +89,7 @@ dotnet run -- sync --app-id 123456 --use-login --input definitions --snapshot ar
 dotnet run -- sync --app-id 123456 --input definitions --current artifacts/draft.json
 ```
 
-Offline comparisons cannot apply changes. Omit `--snapshot` and `--backup` when applying a `sync` plan. Keep artwork files separately.
+Omit `--snapshot` and `--backup` when applying a `sync` plan. Keep artwork files separately.
 
 ## Rename achievements
 
@@ -101,7 +123,7 @@ To package the [single-file CSV](#single-file-csv-format) and icons included in 
 dotnet run -- prepare --app-id 123456 --csv ../data/achievements.csv --images ../data --output artifacts/icons
 ```
 
-For [native Steamworks files](../data/steamworks), save the exported achievement definitions as `definitions.csv`.
+For [native Steamworks files](../data/steamworks), pass the export path to `--definitions`. The example uses `definitions.csv`. SAU rejects recognised Steamworks filenames with a different AppID. When migrating files, check the destination app’s set IDs before changing the filenames.
 
 ```sh
 dotnet run -- prepare --app-id 123456 --definitions definitions.csv --output artifacts/native
@@ -123,14 +145,15 @@ ID,Display Name,Description,Hidden
 FIRST_WIN,First across the line,Win a race.,false
 ```
 
-`ID` is the API name used by the game. `Hidden` accepts `true` or `1`, and `false` or `0`. For progress, append the stat name, integer minimum, and integer maximum. For `prepare --csv`, an optional `setid` column can follow the four required columns.
+`ID` is the API name used by the game. Names must be unique even when ignoring case. Use all four headers and supply a display name. `Hidden` accepts `true` or `1`, and `false` or `0`. Optionally append `setid`, the three progress columns, or both.
 
-## Direct upload
-
-**This command writes immediately.** It creates or updates achievements, including their permissions and English text. It has no subcommand or dry run.
-
-```sh
-dotnet run -- --app-id 123456 --use-login --csv achievements.csv --images icons --permission 1
+```csv
+ID,Display Name,Description,Hidden,setid,Stat,Min,Max
+TEN_LAPS,On track,Complete ten laps.,false,5,Laps,0,10
 ```
 
-Both `--images` and `--permission` are optional. Name JPEGs `{ID}.jpg` and `{ID}_unachieved.jpg`. Permissions are `0` for Client (default), `1` for GameServer, and `2` for OfficialGameServer. Use `prepare` for set assignments and multilingual imports. Publish separately in Steamworks.
+For `sync --csv` or `prepare --csv`, set `--permission` to `Client`, `GameServer`, or `OfficialGameServer`. It applies to every row. New achievements default to `Client`. Use `--input` to specify permissions per row.
+
+### Migrating an upload script
+
+Use `sync --csv` in place of a bare `--csv` command. Replace session arguments with `--use-login` or the [environment variables](#build-agents-and-other-platforms). Split preview and approval into separate steps. Add `--update` only when you intend to change existing achievements.
