@@ -27,6 +27,8 @@ Git stores LF for tracked text files. The checkout attributes and EditorConfig g
 
 ## Steamworks requests
 
+`sync` uses the portal session to check the target via `/achievements/ajaxgetappinfo/{appid}` and read the draft via `/achievements/ajaxgetstatsschema/{appid}`. It uses the Stats editor's allocation cursor with `/apps/newstat/{appid}` and saves only the newly allocated ID via `/apps/savestat/{appid}`. It submits new achievements to `/achievements/ajaxcreateorupdateachievement/{appid}` without a stat or bit ID. These are internal editor requests. Keep the [request tests](AchievementUploader.Test/DefinitionSyncTests.cs) offline and verify a fresh read after saving.
+
 `prepare` prints the editor URL and optionally opens it in the default browser. The browser handles sign-in and import using its Steamworks session.
 
 The direct uploader uses the supplied Steamworks session cookies to call `/apps/fetchachievements/{appid}`, `/apps/newachievement/{appid}`, and `/apps/saveachievement/{appid}` on `partner.steamgames.com`. It uploads icons to `/images/uploadachievement`.

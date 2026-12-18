@@ -1,8 +1,10 @@
 # Steam Achievement Uploader
 
-Steam Achievement Uploader is a command-line tool for uploading achievements to Steam when your version-controlled files are the source of truth. Keep definitions and translations in an Excel workbook, another spreadsheet, or CSV files alongside your game. Export spreadsheet data as CSV before using the CLI.
+Steam Achievement Uploader is a command-line tool for uploading achievement and stat definitions to Steam. Keep definitions and translations in an Excel workbook, another spreadsheet, or CSV files alongside your game. Export spreadsheet data as CSV before using the CLI.
 
-The `prepare` command packages the CSVs and optional artwork for you to upload and review in Steamworks. For the original CSV format, the direct upload command submits achievements and icons to Steamworks using your session cookies.
+- [`sync`](#sync-a-steamworks-draft) compares INT stats and achievements by API name and can add missing definitions to a Steamworks draft.
+- [`prepare`](#prepare-a-steamworks-import) packages CSVs and optional artwork for review and import in Steamworks.
+- [Direct upload](#direct-upload) creates or updates achievements from a single CSV and uploads optional JPEGs.
 
 ## Requirements
 
@@ -10,6 +12,44 @@ The `prepare` command packages the CSVs and optional artwork for you to upload a
 - A Steamworks account with **Edit App Metadata** permission for the app you want to update. [Steamworks account permissions](https://partner.steamgames.com/doc/gettingstarted/managing_users)
 
 Build from the repository root with `dotnet build AchievementUploader.sln`.
+
+## Sync a Steamworks draft
+
+Start with a folder for one app. Replace `123456` with its AppID in the filenames and commands. Include either or both of the following.
+
+- For achievements, use the pair `123456-achievements-definitions.csv` and `123456-achievements-localisation.csv` from `prepare`. Include the English name and description rows. Use Steamworks to import artwork, other languages, and set names separately.
+- For integer stats, add `123456-stats.csv` in the format below. Leave `max` empty for no upper limit. Sync leaves **Max Change** unset and **Aggregated** off.
+
+```csv
+api_name,permission,increment_only,min,max,default,display_name
+GamesPlayed,GameServer,true,0,,0,Games played
+WinStreak,GameServer,false,0,,0,Current win streak
+Ready,Client,true,0,1,0,Ready
+```
+
+Keep other files outside the folder. A progress stat must already exist or be part of this batch. Its permission must match the achievement's. Use only set IDs from the destination app. A blank `setid` selects the base game.
+
+### Review before saving
+
+For online commands, supply your Steamworks `sessionid` and `steamLoginSecure` cookies through the process environment as `SAU_SESSION_ID` and `SAU_STEAM_LOGIN_SECURE`. Use a secret manager and keep the values out of command lines, files, and logs. These cookies carry your account's portal permissions. Renew them through Steamworks when the session expires.
+
+```sh
+dotnet run --project AchievementUploader -- sync --app-id 123456 --input definitions
+```
+
+The default is a dry run. Check the AppID, additions, and any conflicts. Sync skips identical definitions, keeps omitted rows, and stops the entire batch if an existing definition differs or the achievement limit would be exceeded. Resolve differences in the source files or Steamworks.
+
+To save additions, repeat the online command with `--apply` followed by the printed plan hash. The CLI reads the draft again and rejects a changed plan. It creates stats before achievements and checks the result against the draft. Each save is separate. After an interruption, inspect any unfinished stat in Steamworks and run a fresh comparison before retrying. Sync never publishes changes or writes player progress.
+
+### Repeat the comparison offline
+
+Add `--snapshot draft.json` to an online dry run to save the comparison data in a new file outside the input folder. Use it for an offline check without Steam credentials.
+
+```sh
+dotnet run --project AchievementUploader -- sync --app-id 123456 --input definitions --current draft.json
+```
+
+The snapshot covers the fields used for comparison. It excludes icons and other languages. Offline checks cannot apply changes. The [portal requests](CONTRIBUTING.md#steamworks-requests) depend on Steamworks' editor and may change.
 
 ## Prepare a Steamworks import
 

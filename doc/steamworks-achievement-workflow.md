@@ -6,10 +6,8 @@ Under **Bulk Import/Export**, Steamworks exports separate CSVs for achievement d
 
 The `prepare` command checks native Steamworks CSVs and preserves their settings and translations. It can also normalise artwork to 256 × 256 PNGs or convert the original project CSV. [CLI workflow](../README.md#prepare-a-steamworks-import)
 
-## Where the CLI could go next
+## Comparing drafts
 
-1. **Validate in CI.** Add a validation-only command with file and row diagnostics. Check the mapping from API names to code, required translations, and artwork before review.
-2. **Compare exports.** Diff definitions by API name and translations by language. Call out permission changes, set moves, and omissions. Steamworks keeps omitted achievements by default, so show them separately from changes that an import applies.
-3. **Prepare generated assets.** Add game-specific conversion or additional icon transforms only when a repeatable build workflow needs them. Steamworks already covers standard greyscale generation, editing, and import review.
+[Sync](../README.md#sync-a-steamworks-draft) compares the draft against the requested INT stats, achievement definitions, and English text. This matters when Steamworks lists matching rows as modifications during a localisation import. Sync adds only missing definitions and reports differences for review. An offline comparison uses a saved snapshot.
 
-Keep Steamworks as the place to sign in, review, and publish. Valve documents `GetSchemaForGame` for reading published data and `SetUserStatsForGame` for updating individual players' stats and achievements. The documented workflow for changing achievement definitions is the Steamworks editor. A desktop editor or an authenticated uploader would duplicate much of that workflow. [Steamworks Web API reference](https://partner.steamgames.com/doc/webapi/ISteamUserStats) · [Steamworks achievement guide](https://partner.steamgames.com/doc/features/achievements/ach_guide)
+Valve documents [SteamCMD for depot builds](https://partner.steamgames.com/doc/sdk/uploading), [the Stats editor for defining stats](https://partner.steamgames.com/doc/features/achievements/stats_guide), and [bulk CSV import for achievements](https://partner.steamgames.com/doc/features/achievements/ach_guide). The [Web API](https://partner.steamgames.com/doc/webapi/ISteamUserStats) exposes published data through `GetSchemaForGame`. Its `SetUserStatsForGame` method changes a player's progress. Sync uses the portal's draft editor requests, so it needs a Steamworks session. Sign-in and publishing remain separate steps.

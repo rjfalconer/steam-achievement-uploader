@@ -49,7 +49,7 @@ public static class SteamworksBulkExport
 
         if (localisation is not null)
         {
-            SteamworksCsv.ValidateLocalisation(localisation, definitionNames, cancellationToken);
+            SteamworksCsv.ReadLocalisation(localisation, definitionNames, cancellationToken);
         }
 
         if (setLocalisation is not null)
