@@ -6,7 +6,9 @@ namespace AchievementUploader;
 
 internal class Program
 {
-    private static async Task<int> Main(string[] args)
+    [STAThread]
+    // A synchronous entry point keeps the Windows sign-in action on the STA thread.
+    private static int Main(string[] args)
     {
         var csvFileOption = new Option<string>("--csv")
         {
@@ -19,19 +21,18 @@ internal class Program
             Description = "Path to the directory containing achievement images",
         };
 
-        var sessionIdOption = new Option<string>("--session-id")
+        var sessionIdOption = new Option<string?>("--session-id")
         {
             Description = "Steam session ID",
-            Required = true
         };
 
-        var steamLoginSecureOption = new Option<string>("--steam-login-secure")
+        var steamLoginSecureOption = new Option<string?>("--steam-login-secure")
         {
             Description = "Steam login secure cookie value",
-            Required = true
         };
 
-        var appIdOption = new Option<string>("--app-id")
+        var useLogin = LoginCommand.UseLogin();
+        var appIdOption = new Option<uint>("--app-id")
         {
             Description = "Steam App ID",
             Required = true
@@ -43,12 +44,13 @@ internal class Program
             DefaultValueFactory = _ => 0
         };
 
-        var rootCommand = new RootCommand("Steam Achievement Uploader - Automate the process of defining Steam achievements")
+        var rootCommand = new RootCommand("Prepare, compare, and upload Steamworks definitions. Without a subcommand, upload achievements immediately.")
         {
             csvFileOption,
             imagesDirectoryOption,
             sessionIdOption,
             steamLoginSecureOption,
+            useLogin,
             appIdOption,
             permissionOption
         };
@@ -56,8 +58,9 @@ internal class Program
         rootCommand.SetAction((p, cancellationToken) => ProcessAchievements(
             p.GetRequiredValue(csvFileOption),
             p.GetValue(imagesDirectoryOption),
-            p.GetRequiredValue(sessionIdOption),
-            p.GetRequiredValue(steamLoginSecureOption),
+            p.GetValue(sessionIdOption),
+            p.GetValue(steamLoginSecureOption),
+            p.GetValue(useLogin),
             p.GetRequiredValue(appIdOption),
             p.GetValue(permissionOption),
             cancellationToken)
@@ -65,11 +68,13 @@ internal class Program
 
         rootCommand.Subcommands.Add(PrepareCommand.Create());
         rootCommand.Subcommands.Add(SyncCommand.Create());
-        return await rootCommand.Parse(args).InvokeAsync();
+        rootCommand.Subcommands.Add(LoginCommand.Create());
+        rootCommand.Subcommands.Add(LoginCommand.CreateLogout());
+        return rootCommand.Parse(args).Invoke();
     }
 
     private static async Task<int> ProcessAchievements(
-        string csv, string? images, string sessionId, string steamLoginSecure, string appId,
+        string csv, string? images, string? sessionId, string? steamLoginSecure, bool useLogin, uint appId,
         int permission, CancellationToken cancellationToken)
     {
         try
@@ -94,14 +99,13 @@ internal class Program
             var achievements = await CsvParser.ParseAchievementsAsync(csv, cancellationToken);
             Console.WriteLine($"found {achievements.Count} achievements");
 
-            var session = new SteamSession
-            {
-                SessionId = sessionId,
-                SteamLoginSecure = steamLoginSecure,
-                AppId = appId
-            };
+            var session = PortalSession.ForUpload(appId, useLogin, sessionId, steamLoginSecure);
 
             using var steamClient = new SteamApiClient(session);
+            if (useLogin)
+            {
+                await steamClient.VerifyAppAsync(cancellationToken);
+            }
             var uploadService = new AchievementUploadService(steamClient, images, permission);
 
             return await uploadService.ProcessAchievementsAsync(achievements, cancellationToken) ? 0 : 1;

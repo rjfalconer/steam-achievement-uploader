@@ -23,12 +23,13 @@ internal static class SyncCommand
     {
         var app = new Option<uint>("--app-id") { Required = true, Description = "Target Steam AppID" };
         var input = new Option<DirectoryInfo>("--input") { Required = true, Description = "App-specific definition CSV folder" };
+        var useLogin = LoginCommand.UseLogin();
         var current = new Option<FileInfo?>("--current") { Description = "Use a local draft snapshot for an offline dry run" };
         var save = new Option<FileInfo?>("--snapshot") { Description = "Save the draft definitions to a new JSON file during an online dry run" };
         var apply = new Option<string?>("--apply") { Description = "Add missing definitions to the draft using the reviewed plan hash" };
         var command = new Command("sync", "Compare INT stats and achievements with a Steamworks draft. Defaults to a dry run.")
         {
-            app, input, current, save, apply
+            app, input, current, save, apply, useLogin
         };
         command.SetAction(async (result, token) =>
         {
@@ -38,6 +39,11 @@ internal static class SyncCommand
                 var expected = result.GetValue(apply);
                 var snapshot = result.GetValue(current);
                 var output = result.GetValue(save);
+                if (snapshot is not null && result.GetValue(useLogin))
+                {
+                    throw new ArgumentException("--use-login requires an online comparison.");
+                }
+
                 if (output is not null && (snapshot is not null || expected is not null))
                 {
                     throw new ArgumentException("--snapshot requires an online dry run.");
@@ -57,12 +63,9 @@ internal static class SyncCommand
                     return await RunAsync(package, draft, null, null, token);
                 }
 
-                using var client = new SteamApiClient(new SteamSession
-                {
-                    AppId = appId.ToString(CultureInfo.InvariantCulture),
-                    SessionId = Credential("SAU_SESSION_ID"),
-                    SteamLoginSecure = Uri.UnescapeDataString(Credential("SAU_STEAM_LOGIN_SECURE"))
-                });
+                using var client = new SteamApiClient(result.GetValue(useLogin)
+                    ? PortalSession.Load(appId)
+                    : PortalSession.FromEnvironment(appId));
                 var remote = await client.ReadDraftAsync(token);
                 if (output is not null)
                 {
@@ -83,17 +86,6 @@ internal static class SyncCommand
             }
         });
         return command;
-    }
-
-    private static string Credential(string key)
-    {
-        var value = Environment.GetEnvironmentVariable(key);
-        if (string.IsNullOrWhiteSpace(value) || value.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == ';'))
-        {
-            throw new InvalidOperationException($"Set {key} in the process environment or use --current for an offline dry run.");
-        }
-
-        return value;
     }
 
     internal static async Task<int> RunAsync(DefinitionPackage package, SteamworksDraft draft,

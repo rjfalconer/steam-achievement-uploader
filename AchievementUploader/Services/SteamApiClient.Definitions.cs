@@ -8,7 +8,7 @@ namespace AchievementUploader.Services;
 
 public partial class SteamApiClient
 {
-    internal async Task<SteamworksDraft> ReadDraftAsync(CancellationToken token)
+    internal async Task VerifyAppAsync(CancellationToken token)
     {
         var id = _session.AppId;
         var app = await RequestAsync($"achievements/ajaxgetappinfo/{id}", null, token);
@@ -16,7 +16,12 @@ public partial class SteamApiClient
         {
             throw new InvalidDataException($"Steamworks did not confirm AppID {id}.");
         }
+    }
 
+    internal async Task<SteamworksDraft> ReadDraftAsync(CancellationToken token)
+    {
+        await VerifyAppAsync(token);
+        var id = _session.AppId;
         var response = await RequestAsync($"achievements/ajaxgetstatsschema/{id}", null, token);
         return SteamworksDraftReader.Read(uint.Parse(id, CultureInfo.InvariantCulture), response);
     }
@@ -153,6 +158,12 @@ public partial class SteamApiClient
         using var response = form is null
             ? await _httpClient.GetAsync(path, token)
             : await _httpClient.PostAsync(path, form, token);
+        if ((int)response.StatusCode is >= 300 and < 400 or 401 or 403 ||
+            response.Content.Headers.ContentType?.MediaType == "text/html")
+        {
+            throw new InvalidDataException($"Check access to AppID {_session.AppId} and renew the Steamworks session. For a saved login, run login --app-id {_session.AppId}.");
+        }
+
         response.EnsureSuccessStatusCode();
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(token);
         if (result.ValueKind != JsonValueKind.Object ||
