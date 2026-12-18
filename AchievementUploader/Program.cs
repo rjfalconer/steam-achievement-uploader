@@ -37,11 +37,6 @@ internal class Program
             Required = true
         };
 
-        var generateImagesOption = new Option<bool>("--generate-images")
-        {
-            Description = "Generate greyscale _unachieved versions of achievement images before uploading",
-        };
-
         var permissionOption = new Option<int>("--permission")
         {
             Description = "Permission level for achievements (0 = Client, 1 = GameServer, 2 = Official Game Server)",
@@ -55,7 +50,6 @@ internal class Program
             sessionIdOption,
             steamLoginSecureOption,
             appIdOption,
-            generateImagesOption,
             permissionOption
         };
 
@@ -65,16 +59,16 @@ internal class Program
             p.GetRequiredValue(sessionIdOption),
             p.GetRequiredValue(steamLoginSecureOption),
             p.GetRequiredValue(appIdOption),
-            p.GetValue(generateImagesOption),
             p.GetValue(permissionOption),
             cancellationToken)
         );
 
+        rootCommand.Subcommands.Add(PrepareCommand.Create());
         return await rootCommand.Parse(args).InvokeAsync();
     }
 
     private static async Task<int> ProcessAchievements(
-        string csv, string? images, string sessionId, string steamLoginSecure, string appId, bool generateImages,
+        string csv, string? images, string sessionId, string steamLoginSecure, string appId,
         int permission, CancellationToken cancellationToken)
     {
         try
@@ -89,12 +83,6 @@ internal class Program
                 return 1;
             }
 
-            if (generateImages && !Directory.Exists(images))
-            {
-                Console.Error.WriteLine("Provide an existing directory with --images.");
-                return 1;
-            }
-
             if (permission is < 0 or > 2)
             {
                 Console.Error.WriteLine("--permission must be 0 (client), 1 (game server), or 2 (official game server).");
@@ -104,14 +92,6 @@ internal class Program
             Console.Write("Parsing CSV file... ");
             var achievements = await CsvParser.ParseAchievementsAsync(csv, cancellationToken);
             Console.WriteLine($"found {achievements.Count} achievements");
-
-            // Generate greyscale images if requested
-            if (generateImages)
-            {
-                Console.WriteLine();
-                ImageProcessorService.ProcessAchievementImages(images!, cancellationToken);
-                Console.WriteLine();
-            }
 
             var session = new SteamSession
             {
