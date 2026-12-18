@@ -18,12 +18,15 @@ public partial class SteamApiClient
         }
     }
 
-    internal async Task<SteamworksDraft> ReadDraftAsync(CancellationToken token)
+    internal async Task<SteamworksDraft> ReadDraftAsync(CancellationToken token) =>
+        (await ReadEditorSchemaAsync(token)).Definitions();
+
+    internal async Task<EditorSchema> ReadEditorSchemaAsync(CancellationToken token)
     {
         await VerifyAppAsync(token);
         var id = _session.AppId;
         var response = await RequestAsync($"achievements/ajaxgetstatsschema/{id}", null, token);
-        return SteamworksDraftReader.Read(uint.Parse(id, CultureInfo.InvariantCulture), response);
+        return new EditorSchema(uint.Parse(id, CultureInfo.InvariantCulture), response.GetProperty("schema"), response.GetProperty("limits"));
     }
 
     internal async Task AddDefinitionsAsync(DefinitionPlan plan, CancellationToken token)
@@ -55,6 +58,60 @@ public partial class SteamApiClient
         {
             await VerifyDraftAsync(plan.Desired, [], token);
         }
+    }
+
+    internal async Task RenameAsync(EditorSchema backup, IReadOnlyDictionary<string, string> names,
+        string? reviewed, CancellationToken token)
+    {
+        if (backup.AppId.ToString(CultureInfo.InvariantCulture) != _session.AppId)
+        {
+            throw new InvalidDataException("The backup belongs to another AppID.");
+        }
+
+        var live = await ReadEditorSchemaAsync(token);
+        var plan = new RenamePlan(backup, live, names);
+        var definitions = live.Definitions().Achievements.ToDictionary(a => a.ApiName, StringComparer.Ordinal);
+        Console.WriteLine($"AppID {live.AppId} | {plan.Pending.Count} renames | {plan.Completed} already complete");
+        foreach (var change in plan.Pending)
+        {
+            Console.WriteLine($"  {change.From} -> {change.To} (stat {change.Slot.StatId}, bit {change.Slot.BitId})");
+        }
+
+        if (reviewed is null)
+        {
+            Console.WriteLine("Dry run. No writes.");
+            if (plan.Pending.Count > 0) Console.WriteLine($"To save these renames, repeat with --apply {plan.Fingerprint}");
+            return;
+        }
+
+        if (reviewed != plan.Fingerprint)
+        {
+            throw new InvalidOperationException("The rename plan has changed. Review a fresh dry run.");
+        }
+
+        var expected = live.ComparableSchema();
+        foreach (var change in plan.Pending)
+        {
+            token.ThrowIfCancellationRequested();
+            var bit = change.Slot.Find(expected);
+            change.Update(bit);
+            var display = bit["display"]!;
+            var row = definitions[change.From] with { ApiName = change.To };
+            var saved = await SaveDefinitionAsync(row, display["name"]!.ToJsonString(), display["desc"]!.ToJsonString(),
+                change.Slot, token);
+            if (saved.GetProperty("statid").ToString() != change.Slot.StatId ||
+                saved.GetProperty("bitid").ToString() != change.Slot.BitId)
+            {
+                throw new InvalidDataException($"Steamworks did not confirm the record for '{change.From}'. Re-read the draft before retrying.");
+            }
+
+            var actual = await ReadEditorSchemaAsync(token);
+            RenamePlan.CheckState(expected, actual.ComparableSchema(), live, actual);
+            Console.WriteLine($"Verified {change.From} -> {change.To}.");
+            if (change != plan.Pending[^1]) await Task.Delay(TimeSpan.FromSeconds(1), token);
+        }
+
+        Console.WriteLine($"Verified the draft for AppID {live.AppId}. No changes published.");
     }
 
     private async Task VerifyDraftAsync(DefinitionPackage package, AchievementDefinition[] pending, CancellationToken token)
@@ -127,14 +184,32 @@ public partial class SteamApiClient
 
     private async Task AddAchievementAsync(AchievementDefinition row, CancellationToken token)
     {
+        var name = JsonSerializer.Serialize(new { token = row.ApiName + "_NAME", english = row.DisplayName });
+        var description = JsonSerializer.Serialize(new { token = row.ApiName + "_DESC", english = row.Description });
+        // Omit statid and bitid when adding a new achievement.
+        var saved = await SaveDefinitionAsync(row, name, description, null, token);
+        if (saved.RequiredInt("statid") <= 0 || saved.RequiredInt("bitid") < 0)
+        {
+            throw new InvalidDataException($"Steamworks did not confirm '{row.ApiName}'. Check the draft before retrying.");
+        }
+    }
+
+    private async Task<JsonElement> SaveDefinitionAsync(AchievementDefinition row, string name, string description,
+        AchievementSlot? existing, CancellationToken token)
+    {
         using var form = new MultipartFormDataContent();
         void Add(string key, string value) => form.Add(new StringContent(value), key);
-        // Omit statid and bitid to request a new achievement. Never send an existing ID.
         Add("sessionid", _session.SessionId);
+        if (existing is not null)
+        {
+            Add("statid", existing.StatId);
+            Add("bitid", existing.BitId);
+        }
+
         Add("name", row.ApiName);
         Add("setby", ((int)row.Permission).ToString(CultureInfo.InvariantCulture));
-        Add("displayname", JsonSerializer.Serialize(new { token = row.ApiName + "_NAME", english = row.DisplayName }));
-        Add("displaydesc", JsonSerializer.Serialize(new { token = row.ApiName + "_DESC", english = row.Description }));
+        Add("displayname", name);
+        Add("displaydesc", description);
         if (row.SetId != "") Add("groupid", row.SetId);
         if (row.Spoiler) Add("hidden", "true");
         if (row.Archived) Add("isarchived", "true");
@@ -145,11 +220,7 @@ public partial class SteamApiClient
             Add("progressmax", row.ProgressMax.ToString(CultureInfo.InvariantCulture));
         }
 
-        var saved = await RequestAsync($"achievements/ajaxcreateorupdateachievement/{_session.AppId}", form, token);
-        if (saved.RequiredInt("statid") <= 0 || saved.RequiredInt("bitid") < 0)
-        {
-            throw new InvalidDataException($"Steamworks did not confirm '{row.ApiName}'. Check the draft before retrying.");
-        }
+        return await RequestAsync($"achievements/ajaxcreateorupdateachievement/{_session.AppId}", form, token);
     }
 
     private async Task<JsonElement> RequestAsync(string path, HttpContent? form, CancellationToken token,

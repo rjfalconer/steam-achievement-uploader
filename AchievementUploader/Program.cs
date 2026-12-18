@@ -68,6 +68,7 @@ internal class Program
 
         rootCommand.Subcommands.Add(PrepareCommand.Create());
         rootCommand.Subcommands.Add(SyncCommand.Create());
+        rootCommand.Subcommands.Add(RenameCommand.Create());
         rootCommand.Subcommands.Add(LoginCommand.Create());
         rootCommand.Subcommands.Add(LoginCommand.CreateLogout());
         return rootCommand.Parse(args).Invoke();

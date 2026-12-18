@@ -8,15 +8,14 @@ namespace AchievementUploader.Services;
 // destination app. Only the API names and definition fields participate in comparisons.
 internal static class SteamworksDraftReader
 {
-    internal static SteamworksDraft Read(uint appId, JsonElement response)
+    internal static SteamworksDraft Read(uint appId, JsonElement schema, JsonElement limits)
     {
-        var schema = response.GetProperty("schema");
         if (schema.TryGetProperty("appid", out var target) && target.ToString() != appId.ToString(CultureInfo.InvariantCulture))
         {
             throw new InvalidDataException($"Steamworks returned a different app's schema for AppID {appId}.");
         }
 
-        var limit = response.GetProperty("limits").RequiredInt("max_achievements");
+        var limit = limits.RequiredInt("max_achievements");
         var stats = new List<StatDefinition>();
         var achievements = new List<AchievementDefinition>();
         var sets = schema.TryGetProperty("groups", out var groups)

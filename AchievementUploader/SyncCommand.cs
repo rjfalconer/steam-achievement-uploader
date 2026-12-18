@@ -26,10 +26,11 @@ internal static class SyncCommand
         var useLogin = LoginCommand.UseLogin();
         var current = new Option<FileInfo?>("--current") { Description = "Use a local draft snapshot for an offline dry run" };
         var save = new Option<FileInfo?>("--snapshot") { Description = "Save the draft definitions to a new JSON file during an online dry run" };
+        var backup = new Option<FileInfo?>("--backup") { Description = "Save the full editor schema for verifying in-place renames" };
         var apply = new Option<string?>("--apply") { Description = "Add missing definitions to the draft using the reviewed plan hash" };
         var command = new Command("sync", "Compare INT stats and achievements with a Steamworks draft. Defaults to a dry run.")
         {
-            app, input, current, save, apply, useLogin
+            app, input, current, save, backup, apply, useLogin
         };
         command.SetAction(async (result, token) =>
         {
@@ -39,14 +40,15 @@ internal static class SyncCommand
                 var expected = result.GetValue(apply);
                 var snapshot = result.GetValue(current);
                 var output = result.GetValue(save);
+                var archive = result.GetValue(backup);
                 if (snapshot is not null && result.GetValue(useLogin))
                 {
                     throw new ArgumentException("--use-login requires an online comparison.");
                 }
 
-                if (output is not null && (snapshot is not null || expected is not null))
+                if ((output is not null || archive is not null) && (snapshot is not null || expected is not null))
                 {
-                    throw new ArgumentException("--snapshot requires an online dry run.");
+                    throw new ArgumentException("--snapshot and --backup require an online dry run.");
                 }
 
                 if (snapshot is not null && expected is not null)
@@ -66,7 +68,14 @@ internal static class SyncCommand
                 using var client = new SteamApiClient(result.GetValue(useLogin)
                     ? PortalSession.Load(appId)
                     : PortalSession.FromEnvironment(appId));
-                var remote = await client.ReadDraftAsync(token);
+                var editor = await client.ReadEditorSchemaAsync(token);
+                var remote = editor.Definitions();
+                if (archive is not null)
+                {
+                    await using var file = archive.Open(FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    await JsonSerializer.SerializeAsync(file, editor, SnapshotOptions, token);
+                }
+
                 if (output is not null)
                 {
                     await using var file = output.Open(FileMode.CreateNew, FileAccess.Write, FileShare.None);
