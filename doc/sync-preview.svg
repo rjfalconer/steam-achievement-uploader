@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="258" viewBox="0 0 960 258" role="img" aria-labelledby="title">
+  <title id="title">Offline sync preview for the sample racing game</title>
+  <rect width="960" height="258" rx="8" fill="#101820"/>
+  <g font-family="Consolas, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="16" fill="#e6edf3" xml:space="preserve">
+    <text x="22" y="32" fill="#8ad1ff">AppID 123456 | local snapshot | 0/100 achievements used</text>
+    <text x="22" y="65"><tspan fill="#79e4bb">+ INT Laps (Laps completed) </tspan>| GameServer | min 0, max unset, default 0, increment only True</text>
+    <text x="22" y="88"><tspan fill="#79e4bb">+ INT Wins (Races won) </tspan>| GameServer | min 0, max unset, default 0, increment only True</text>
+    <text x="22" y="111"><tspan fill="#79e4bb">+ Achievement TEN_LAPS </tspan>| GameServer | base game | Laps 0–10</text>
+    <text x="22" y="134" fill="#b3c4d5">  On track — Complete ten laps.</text>
+    <text x="22" y="157"><tspan fill="#79e4bb">+ Achievement FIRST_WIN </tspan>| GameServer | base game | Wins 0–1</text>
+    <text x="22" y="180" fill="#b3c4d5">  First across the line — Win a race.</text>
+    <text x="22" y="213">Add 2 stats and 2 achievements. 0 unchanged, 0 omitted and preserved, and 0 conflicts.</text>
+    <text x="22" y="236" fill="#79e4bb" font-weight="bold">Dry run. No writes.</text>
+  </g>
+</svg>

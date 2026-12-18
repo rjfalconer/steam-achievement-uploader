@@ -1,0 +1,5 @@
+api_name,field,english
+TEN_LAPS,name,On track
+TEN_LAPS,description,Complete ten laps.
+FIRST_WIN,name,First across the line
+FIRST_WIN,description,Win a race.
