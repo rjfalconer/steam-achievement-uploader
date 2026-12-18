@@ -29,7 +29,10 @@ internal static class SteamworksCsv
         "english",
     ];
 
-    internal static List<string> ReadDefinitionNames(byte[] input, CancellationToken cancellationToken)
+    internal static List<string> ReadDefinitionNames(byte[] input, CancellationToken cancellationToken) =>
+        ReadDefinitions(input, cancellationToken).Select(row => row.ApiName).ToList();
+
+    internal static List<AchievementDefinition> ReadDefinitions(byte[] input, CancellationToken cancellationToken)
     {
         using var csv = Open(input);
         if (!csv.Headers.Select(ColumnName).SequenceEqual(DefinitionHeaders.Select(ColumnName)))
@@ -37,7 +40,7 @@ internal static class SteamworksCsv
             throw new InvalidDataException("Expected the eight columns from the Steamworks achievement definitions export.");
         }
 
-        var definitions = new List<string>();
+        var definitions = new List<AchievementDefinition>();
         var names = new HashSet<string>(StringComparer.Ordinal);
         while (csv.Read())
         {
@@ -60,26 +63,29 @@ internal static class SteamworksCsv
                 throw new InvalidDataException($"Invalid permission for '{name}'.");
             }
 
-            if (!bool.TryParse(csv.GetString(3), out _) || !bool.TryParse(csv.GetString(4), out _))
+            if (!bool.TryParse(csv.GetString(3), out var spoiler) || !bool.TryParse(csv.GetString(4), out var archived))
             {
                 throw new InvalidDataException($"The spoiler and archived values for '{name}' must be true or false.");
             }
 
-            if (!string.IsNullOrWhiteSpace(csv.GetString(5)) &&
-                (!TryProgressValue(csv.GetString(6), out var min) ||
-                 !TryProgressValue(csv.GetString(7), out var max) || min >= max))
+            var stat = csv.GetString(5);
+            double min = 0, max = 0;
+            if (!string.IsNullOrWhiteSpace(stat) &&
+                (!TryProgressValue(csv.GetString(6), out min) ||
+                 !TryProgressValue(csv.GetString(7), out max) || min >= max))
             {
                 throw new InvalidDataException($"The progress range for '{name}' must contain two numbers with max greater than min.");
             }
 
-            definitions.Add(name);
+            definitions.Add(new(name, Enum.Parse<SteamAchievementPermission>(csv.GetString(2)),
+                spoiler, archived, setId, stat, min, max, "", ""));
         }
 
         return definitions;
     }
 
-    internal static void ValidateLocalisation(byte[] input, IReadOnlyCollection<string> definitionNames,
-        CancellationToken cancellationToken)
+    internal static Dictionary<(string, string), string> ReadLocalisation(byte[] input,
+        IReadOnlyCollection<string> definitionNames, CancellationToken cancellationToken, bool englishOnly = false)
     {
         using var csv = Open(input);
         var headers = LocalisationColumns(csv, "api_name", "field");
@@ -88,8 +94,13 @@ internal static class SteamworksCsv
             throw new InvalidDataException("The Steamworks achievement localisation CSV needs at least one language column.");
         }
 
+        if (englishOnly && (headers.Length != 3 || headers[2] != "english"))
+        {
+            throw new InvalidDataException("Sync requires English localisation. Import multilingual files in Steamworks.");
+        }
+
         var names = definitionNames.ToHashSet(StringComparer.Ordinal);
-        var fields = new HashSet<(string, string)>();
+        var fields = new Dictionary<(string, string), string>();
         while (csv.Read())
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -100,11 +111,13 @@ internal static class SteamworksCsv
                 throw new InvalidDataException($"Localisation for '{name}' has no matching definition. Include that definition in the import.");
             }
 
-            if (field is not ("name" or "description") || !fields.Add((name, field)))
+            if (field is not ("name" or "description") || !fields.TryAdd((name, field), csv.GetString(2)))
             {
                 throw new InvalidDataException($"Expected a unique name or description localisation row for '{name}'.");
             }
         }
+
+        return fields;
     }
 
     internal static void ValidateSetLocalisation(byte[] input, CancellationToken cancellationToken)
@@ -142,7 +155,7 @@ internal static class SteamworksCsv
         return headers;
     }
 
-    private static CsvReader Open(byte[] input) => CsvReader.Create(input, new CsvReaderOptions
+    internal static CsvReader Open(byte[] input) => CsvReader.Create(input, new CsvReaderOptions
     {
         HasHeader = true,
         Separator = ',',

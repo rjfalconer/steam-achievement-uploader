@@ -64,6 +64,7 @@ internal class Program
         );
 
         rootCommand.Subcommands.Add(PrepareCommand.Create());
+        rootCommand.Subcommands.Add(SyncCommand.Create());
         return await rootCommand.Parse(args).InvokeAsync();
     }
 

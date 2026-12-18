@@ -8,7 +8,7 @@ using AchievementUploader.Models;
 
 namespace AchievementUploader.Services;
 
-public class SteamApiClient : IDisposable
+public partial class SteamApiClient : IDisposable
 {
     private static readonly JsonSerializerOptions SnakeCaseJson = CreateJsonOptions(JsonNamingPolicy.SnakeCaseLower);
     private static readonly JsonSerializerOptions CamelCaseJson = CreateJsonOptions(JsonNamingPolicy.CamelCase);
