@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace AchievementUploader.Services;
 
-public static class SteamworksPortal
+internal static class SteamworksPortal
 {
     public static Uri AchievementsEditor(uint appId)
     {

@@ -35,14 +35,8 @@ public class PortalSessionTests
     }
 
     [Test]
-    public void DirectUploadRequiresAnExplicitAndUnambiguousSource()
-    {
-        Assert.Throws<ArgumentException>(() => PortalSession.ForUpload(123, true, "fixture", null));
-        Assert.Throws<ArgumentException>(() => PortalSession.ForUpload(123, true, null, "fixture"));
-        Assert.Throws<InvalidOperationException>(() => PortalSession.ForUpload(123, false, null, null));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PortalSession.ForUpload(0, false, "id", "fixture"));
-        Assert.That(PortalSession.ForUpload(123, false, "id", "fixture").AppId, Is.EqualTo("123"));
-    }
+    public void RejectsZeroAppId() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => PortalSession.Create(0, "id", "fixture", "invalid"));
 
     [TestCase(302)]
     [TestCase(403)]
@@ -59,7 +53,7 @@ public class PortalSessionTests
                 Content = new StringContent("private", System.Text.Encoding.UTF8, "text/html")
             });
         }));
-        var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.ReadDraftAsync(default));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.ReadEditorAsync(default));
         Assert.That(error!.Message, Does.Contain("login --app-id 123").And.Not.Contain("private"));
         Assert.That(count, Is.EqualTo(1));
     }

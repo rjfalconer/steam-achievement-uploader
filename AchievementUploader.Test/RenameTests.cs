@@ -64,7 +64,7 @@ public class RenameTests
         try
         {
             await File.WriteAllTextAsync(temp.FullName, """{"FIRST":"100","FIRST":"200"}""");
-            await Assert.ThrowsAsync<JsonException>(() => RenameCommand.ReadAsync<Dictionary<string, string>>(temp, default));
+            await Assert.ThrowsAsync<JsonException>(() => DraftFiles.ReadAsync<Dictionary<string, string>>(temp, default));
         }
         finally { temp.Delete(); }
     }
@@ -104,11 +104,11 @@ public class RenameTests
             Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
             return Task.FromResult(Schema);
         });
-        await client.RenameAsync(Draft(), Map, null, default);
+        await RenameCommand.RunAsync(client, Draft(), Map, null, default);
         var reviewed = new RenamePlan(Draft(), Draft(), Map).Fingerprint;
         var changed = new Dictionary<string, string>(Map) { ["SECOND"] = "300" };
-        await Assert.ThrowsAsync<InvalidOperationException>(() => client.RenameAsync(Draft(), changed, reviewed, default));
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.RenameAsync(Draft() with { AppId = 999 }, Map, reviewed, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => RenameCommand.RunAsync(client, Draft(), changed, reviewed, default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => RenameCommand.RunAsync(client, Draft() with { AppId = 999 }, Map, reviewed, default));
     }
 
     [Test]
@@ -130,8 +130,31 @@ public class RenameTests
             Assert.That(await form["displaydesc"].ReadAsStringAsync(), Does.Contain("Jouer").And.Contain("100_DESC"));
             return """{"success":1,"statid":7,"bitid":0}""";
         });
-        await client.RenameAsync(Draft(), pilot, new RenamePlan(Draft(), Draft(), pilot).Fingerprint, default);
+        await RenameCommand.RunAsync(client, Draft(), pilot, new RenamePlan(Draft(), Draft(), pilot).Fingerprint, default);
         Assert.That(calls, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ConcurrentTranslationEditStopsBeforeTheSecondWrite()
+    {
+        var writes = 0;
+        var verifiedFirst = false;
+        using var client = Client(request =>
+        {
+            if (request.Method == HttpMethod.Post)
+            {
+                writes++;
+                return Task.FromResult("""{"success":1,"statid":7,"bitid":0}""");
+            }
+
+            if (writes == 0) return Task.FromResult(Schema);
+            if (verifiedFirst) return Task.FromResult(Partial.Replace("\"english\":\"Second\"", "\"english\":\"Second\",\"french\":\"Deuxième\""));
+            verifiedFirst = true;
+            return Task.FromResult(Partial);
+        });
+        var reviewed = new RenamePlan(Draft(), Draft(), Map).Fingerprint;
+        await Assert.ThrowsAsync<InvalidDataException>(() => RenameCommand.RunAsync(client, Draft(), Map, reviewed, default));
+        Assert.That(writes, Is.EqualTo(1));
     }
 
     [TestCase("""{"success":0}""")]
@@ -147,7 +170,7 @@ public class RenameTests
             return Task.FromResult(response);
         });
         var reviewed = new RenamePlan(Draft(), Draft(), Map).Fingerprint;
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.RenameAsync(Draft(), Map, reviewed, default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => RenameCommand.RunAsync(client, Draft(), Map, reviewed, default));
         Assert.That(calls, Is.EqualTo(1));
     }
 }

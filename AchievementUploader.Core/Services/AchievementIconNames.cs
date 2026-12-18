@@ -1,13 +1,11 @@
 namespace AchievementUploader.Services;
 
-public static class AchievementIconNames
+internal static class AchievementIconNames
 {
     internal const string AchievedSuffix = "_achieved";
     internal const string UnachievedSuffix = "_unachieved";
     internal const string SteamworksAchievedSuffix = "_ACHIEVED";
     internal const string SteamworksUnachievedSuffix = "_UNACHIEVED";
-
-    public static string UnachievedJpeg(string stem) => $"{stem}{UnachievedSuffix}.jpg";
 
     public static bool IsValid(string id)
     {

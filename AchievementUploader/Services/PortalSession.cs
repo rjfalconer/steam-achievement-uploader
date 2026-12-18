@@ -7,18 +7,10 @@ internal static class PortalSession
 {
     internal static SteamSession FromEnvironment(uint appId) => Create(appId,
         Environment.GetEnvironmentVariable("SAU_SESSION_ID"), Environment.GetEnvironmentVariable("SAU_STEAM_LOGIN_SECURE"),
-        "Set SAU_SESSION_ID and SAU_STEAM_LOGIN_SECURE, use --use-login, or supply --current for an offline dry run.");
+        "Set SAU_SESSION_ID and SAU_STEAM_LOGIN_SECURE or sign in and pass --use-login.");
 
-    internal static SteamSession ForUpload(uint appId, bool useLogin, string? id, string? secure)
-    {
-        if (useLogin && (id is not null || secure is not null))
-        {
-            throw new ArgumentException("Choose either --use-login or the two session options.");
-        }
-
-        return useLogin ? Load(appId) : Create(appId, id, secure,
-            "Use --use-login or provide both --session-id and --steam-login-secure.", encoded: false);
-    }
+    internal static SteamSession Resolve(uint appId, bool useLogin) =>
+        useLogin ? Load(appId) : FromEnvironment(appId);
 
     internal static SteamSession Create(uint appId, string? id, string? secure, string error, bool encoded = true)
     {

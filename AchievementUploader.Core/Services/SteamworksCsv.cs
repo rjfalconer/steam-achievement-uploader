@@ -41,15 +41,12 @@ internal static class SteamworksCsv
         }
 
         var definitions = new List<AchievementDefinition>();
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var names = new HashSet<string>(DefinitionRules.NameComparer);
         while (csv.Read())
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = csv.GetString(0);
-            if (string.IsNullOrWhiteSpace(name) || !names.Add(name))
-            {
-                throw new InvalidDataException("Each achievement definition must have a nonempty, unique API name.");
-            }
+            DefinitionRules.AddName(names, name);
 
             var setId = csv.GetString(1);
             if (setId.Length > 0 && !TryReadSetId(setId, out _))
@@ -69,6 +66,11 @@ internal static class SteamworksCsv
             }
 
             var stat = csv.GetString(5);
+            if (stat.Trim() != stat || stat.Any(char.IsControl))
+            {
+                throw new InvalidDataException($"Invalid progress stat name for '{name}'.");
+            }
+
             double min = 0, max = 0;
             if (!string.IsNullOrWhiteSpace(stat) &&
                 (!TryProgressValue(csv.GetString(6), out min) ||

@@ -42,6 +42,11 @@ public static class SteamworksBulkExport
         CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfZero(appId);
+        foreach (var path in new[] { definitionsPath, localisationPath, setLocalisationPath })
+        {
+            if (path is not null) DefinitionRules.CheckAppFile(appId, path);
+        }
+
         var definitions = File.ReadAllBytes(definitionsPath);
         var definitionNames = SteamworksCsv.ReadDefinitionNames(definitions, cancellationToken);
         var localisation = localisationPath is null ? null : File.ReadAllBytes(localisationPath);
@@ -190,14 +195,11 @@ public static class SteamworksBulkExport
             throw new InvalidDataException("Add at least one achievement before exporting.");
         }
 
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var names = new HashSet<string>(DefinitionRules.NameComparer);
         var iconNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var achievement in achievements)
         {
-            if (string.IsNullOrWhiteSpace(achievement.Id) || !names.Add(achievement.Id))
-            {
-                throw new InvalidDataException("Each achievement must have a nonempty, unique API name.");
-            }
+            DefinitionRules.AddName(names, achievement.Id);
 
             if (!Enum.IsDefined(achievement.Permission) ||
                 (!string.IsNullOrWhiteSpace(achievement.LinkedStat) && achievement.MinStatValue >= achievement.MaxStatValue))

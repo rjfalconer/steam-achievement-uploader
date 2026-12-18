@@ -5,6 +5,24 @@ namespace AchievementUploader.Services;
 
 public sealed record DefinitionPackage(uint AppId, StatDefinition[] Stats, AchievementDefinition[] Achievements)
 {
+    // The compact CSV supplies English text and visibility. Optional fields left out
+    // by the author must not reset an existing achievement to defaults.
+    public static DefinitionPackage FromCsv(SteamworksDraft draft, IReadOnlyList<Achievement> rows,
+        SteamAchievementPermission? permission = null)
+    {
+        var current = draft.Achievements.ToDictionary(a => a.ApiName, StringComparer.Ordinal);
+        return new(draft.AppId, [], rows.Select(row =>
+        {
+            var old = current.GetValueOrDefault(row.Id);
+            var progress = !string.IsNullOrEmpty(row.LinkedStat);
+            return new AchievementDefinition(row.Id, permission ?? old?.Permission ?? SteamAchievementPermission.Client,
+                row.Hidden, old?.Archived ?? false, row.SteamSetId ?? old?.SetId ?? "",
+                progress ? row.LinkedStat! : old?.ProgressStat ?? "",
+                progress ? row.MinStatValue : old?.ProgressMin ?? 0,
+                progress ? row.MaxStatValue : old?.ProgressMax ?? 0, row.DisplayName, row.Description);
+        }).ToArray());
+    }
+
     public static DefinitionPackage Read(uint appId, string directory, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfZero(appId);
@@ -63,10 +81,12 @@ public sealed record DefinitionPackage(uint AppId, StatDefinition[] Stats, Achie
         }
 
         var stats = new List<StatDefinition>();
+        var names = new HashSet<string>(DefinitionRules.NameComparer);
         while (csv.Read())
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = csv.GetString(0);
+            DefinitionRules.AddName(names, name);
             if (!Enum.GetNames<SteamAchievementPermission>().Contains(csv.GetString(1)) ||
                 !bool.TryParse(csv.GetString(2), out var incrementOnly) ||
                 !int.TryParse(csv.GetString(3), NumberStyles.Integer, CultureInfo.InvariantCulture, out var min) ||

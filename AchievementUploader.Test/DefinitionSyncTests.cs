@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using AchievementUploader.Models;
 using AchievementUploader.Services;
 
@@ -13,7 +14,7 @@ public class DefinitionSyncTests
         """;
     private const string StatsOnly = """
         {"success":1,"limits":{"max_achievements":100},"schema":{"stats":{
-          "19":{"type":"INT","name":"Runs","permission":"1","min":"0","incrementonly":true,"display":{"name":"Runs"}}
+          "19":{"type":"INT","name":"Runs","permission":"1","min":"0","default":0,"incrementonly":"1","aggregated":false,"display":{"name":"Runs"}}
         }}}
         """;
     private const string Populated = """
@@ -61,13 +62,13 @@ public class DefinitionSyncTests
                 _ => throw new AssertionException("Unexpected request")
             });
         });
-        var draft = await client.ReadDraftAsync(default);
-        Assert.That(await SyncCommand.RunAsync(Package, draft, client, null, default), Is.Zero);
+        var draft = await client.ReadEditorAsync(default);
+        Assert.That(await SyncCommand.RunAsync(new DefinitionPlan(Package, draft), client, null, default), Is.Zero);
         var reviewed = new DefinitionPlan(Package, draft).Fingerprint;
-        var changed = draft with { MaxAchievements = 99 };
-        await Assert.ThrowsAsync<InvalidOperationException>(() => SyncCommand.RunAsync(Package, changed, client, reviewed, default));
+        var changed = new EditorState(draft.Source with { Limits = JsonSerializer.SerializeToElement(new { max_achievements = 99 }) });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SyncCommand.RunAsync(new DefinitionPlan(Package, changed), client, reviewed, default));
         var edited = Package with { Stats = [Package.Stats[0] with { DisplayName = "Edit" }] };
-        await Assert.ThrowsAsync<InvalidOperationException>(() => SyncCommand.RunAsync(edited, draft, client, reviewed, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SyncCommand.RunAsync(new DefinitionPlan(edited, draft), client, reviewed, default));
     }
 
     [Test]
@@ -78,7 +79,7 @@ public class DefinitionSyncTests
             Assert.That(request.RequestUri!.AbsolutePath, Is.EqualTo("/achievements/ajaxgetappinfo/123"));
             return Task.FromResult("""{"success":1,"app":{"appid":234}}""");
         });
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.ReadDraftAsync(default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.ReadEditorAsync(default));
     }
 
     [TestCase("""{"success":0,"schema":{"stats":[]}}""")]
@@ -89,13 +90,14 @@ public class DefinitionSyncTests
     {
         using var client = Client(request =>
             Task.FromResult(request.RequestUri!.AbsolutePath.Contains("ajaxgetappinfo") ? App : response));
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.ReadDraftAsync(default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.ReadEditorAsync(default));
     }
 
     [Test]
     public async Task CreatesStatsFirstUsesTheAllocatedIdAndVerifiesTheFinalDraft()
     {
         var paths = new List<string>();
+        var schema = Empty;
         using var client = Client(async request =>
         {
             var path = request.RequestUri!.AbsolutePath;
@@ -105,7 +107,7 @@ public class DefinitionSyncTests
                 return path switch
                 {
                     "/achievements/ajaxgetappinfo/123" => App,
-                    "/achievements/ajaxgetstatsschema/123" => paths.Count switch { 2 => Empty, 7 => StatsOnly, _ => Populated },
+                    "/achievements/ajaxgetstatsschema/123" => schema,
                     "/apps/stats/123" => """<span id="max_statid_used">18</span>""",
                     _ => throw new AssertionException("Unexpected GET")
                 };
@@ -125,6 +127,7 @@ public class DefinitionSyncTests
                         Assert.That(body.Split('&'), Does.Contain(field));
                     }
 
+                    schema = StatsOnly;
                     return """{"saved":true,"stat":{"stat_id":"19","name":"Runs"}}""";
                 case "/achievements/ajaxcreateorupdateachievement/123":
                     var fields = new Dictionary<string, string>();
@@ -139,30 +142,29 @@ public class DefinitionSyncTests
                     Assert.That(fields["progressmax"], Is.EqualTo("10"));
                     Assert.That(fields["setby"], Is.EqualTo("1"));
                     Assert.That(fields["displaydesc"], Does.Contain("Ten runs"));
+                    schema = Populated;
                     return """{"success":1,"statid":20,"bitid":"0"}""";
                 default:
                     throw new AssertionException("Unexpected POST");
             }
         });
-        var draft = await client.ReadDraftAsync(default);
+        var draft = await client.ReadEditorAsync(default);
         var reviewed = new DefinitionPlan(Package, draft).Fingerprint;
-        Assert.That(await SyncCommand.RunAsync(Package, draft, client, reviewed, default), Is.Zero);
-        Assert.That(paths, Is.EqualTo(new[]
+        Assert.That(await SyncCommand.RunAsync(new DefinitionPlan(Package, draft), client, reviewed, default), Is.Zero);
+        Assert.That(paths.Where(path => !path.Contains("/ajaxget")), Is.EqualTo(new[]
         {
-            "/achievements/ajaxgetappinfo/123", "/achievements/ajaxgetstatsschema/123", "/apps/stats/123",
-            "/apps/newstat/123", "/apps/savestat/123",
-            "/achievements/ajaxgetappinfo/123", "/achievements/ajaxgetstatsschema/123",
-            "/achievements/ajaxcreateorupdateachievement/123",
-            "/achievements/ajaxgetappinfo/123", "/achievements/ajaxgetstatsschema/123"
+            "/apps/stats/123", "/apps/newstat/123", "/apps/savestat/123",
+            "/achievements/ajaxcreateorupdateachievement/123"
         }));
-        var repeat = new DefinitionPlan(Package, await client.ReadDraftAsync(default));
+        var repeat = new DefinitionPlan(Package, await client.ReadEditorAsync(default));
         Assert.That(repeat.Unchanged, Is.EqualTo(2));
         Assert.That(repeat.Conflicts, Is.Empty);
     }
 
     [TestCase("""{"maxstatid":18,"stat":{"stat_id":18}}""", 0)]
     [TestCase("""{"maxstatid":19,"stat":{"stat_id":19,"name":"Existing"}}""", 0)]
-    [TestCase("""{"maxstatid":19,"stat":{"stat_id":19}}""", 1)]
+    [TestCase("""{"maxstatid":19,"stat":{"stat_id":19}}""", 0)]
+    [TestCase("""{"maxstatid":19,"stat":{"stat_id":19,"name":"stat_19"}}""", 1)]
     public async Task RejectsReusedIdsAndStopsAfterAFailedSave(string created, int expectedSaves)
     {
         var saves = 0;
@@ -170,6 +172,8 @@ public class DefinitionSyncTests
         {
             switch (request.RequestUri!.AbsolutePath)
             {
+                case "/achievements/ajaxgetappinfo/123": return Task.FromResult(App);
+                case "/achievements/ajaxgetstatsschema/123": return Task.FromResult(Empty);
                 case "/apps/stats/123": return Task.FromResult("""<span id="max_statid_used">18</span>""");
                 case "/apps/newstat/123": return Task.FromResult(created);
                 case "/apps/savestat/123":
@@ -178,9 +182,9 @@ public class DefinitionSyncTests
                 default: throw new AssertionException("Unexpected request after failure");
             }
         });
-        var draft = new SteamworksDraft(123, 100, [], [], []);
+        var draft = await client.ReadEditorAsync(default);
         var reviewed = new DefinitionPlan(Package, draft).Fingerprint;
-        await Assert.ThrowsAsync<InvalidDataException>(() => SyncCommand.RunAsync(Package, draft, client, reviewed, default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => SyncCommand.RunAsync(new DefinitionPlan(Package, draft), client, reviewed, default));
         Assert.That(saves, Is.EqualTo(expectedSaves));
     }
 
@@ -190,15 +194,15 @@ public class DefinitionSyncTests
         using var client = Client(request => Task.FromResult(request.RequestUri!.AbsolutePath switch
         {
             "/apps/stats/123" => """<span id="max_statid_used">0</span>""",
-            "/apps/newstat/123" => """{"stat":{"stat_id":1},"maxstatid":1}""",
+            "/apps/newstat/123" => """{"stat":{"stat_id":1,"name":"stat_1"},"maxstatid":1}""",
             "/apps/savestat/123" => """{"saved":true,"stat":{"stat_id":1,"name":"Runs"}}""",
             "/achievements/ajaxgetappinfo/123" => App,
             "/achievements/ajaxgetstatsschema/123" => Empty,
             _ => throw new AssertionException("Unexpected achievement write")
         }));
 
-        var plan = new DefinitionPlan(Package, new SteamworksDraft(123, 100, [], [], []));
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.AddDefinitionsAsync(plan, default));
+        var plan = new DefinitionPlan(Package, await client.ReadEditorAsync(default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => SyncCommand.RunAsync(plan, client, plan.Fingerprint, default));
     }
 
     [Test]
@@ -214,7 +218,7 @@ public class DefinitionSyncTests
               }}}
             """;
         using var client = Client(request => Task.FromResult(request.RequestUri!.AbsolutePath.Contains("ajaxgetappinfo") ? App : schema));
-        var draft = await client.ReadDraftAsync(default);
+        var draft = (await client.ReadEditorAsync(default)).Draft;
         Assert.That(draft.Stats.Single(), Is.EqualTo(new StatDefinition("Ready", SteamAchievementPermission.Client,
             true, 0, 1, 0, "Ready")));
         Assert.That(draft.Achievements.Single(), Is.EqualTo(new AchievementDefinition("BEGIN",
@@ -223,10 +227,114 @@ public class DefinitionSyncTests
     }
 
     [Test]
+    public async Task RefusesAnAllocationCursorBelowAnOccupiedSlotBeforePosting()
+    {
+        using var client = Client(request =>
+        {
+            Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
+            return Task.FromResult(request.RequestUri!.AbsolutePath switch
+            {
+                "/apps/stats/123" => """<span id="max_statid_used">18</span>""",
+                "/achievements/ajaxgetappinfo/123" => App,
+                _ => StatsOnly.Replace("Runs", "Old")
+            });
+        });
+        var plan = new DefinitionPlan(Package, await client.ReadEditorAsync(default));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => SyncCommand.RunAsync(plan, client, plan.Fingerprint, default));
+        Assert.That(error!.Message, Does.Contain("cursor"));
+    }
+
+    [Test]
+    public async Task RejectsAnOccupiedPlaceholderBeforeSavingAStat()
+    {
+        var reserved = false;
+        using var client = Client(request => Task.FromResult(request.RequestUri!.AbsolutePath switch
+        {
+            "/achievements/ajaxgetappinfo/123" => App,
+            "/achievements/ajaxgetstatsschema/123" => reserved ? StatsOnly.Replace("Runs", "Unexpected") : Empty,
+            "/apps/stats/123" => """<span id="max_statid_used">18</span>""",
+            "/apps/newstat/123" => Allocate(),
+            _ => throw new AssertionException("Unexpected save")
+        }));
+        string Allocate()
+        {
+            reserved = true;
+            return """{"maxstatid":"19","stat":{"stat_id":19,"name":"stat_19"}}""";
+        }
+
+        var plan = new DefinitionPlan(Package, await client.ReadEditorAsync(default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => SyncCommand.RunAsync(plan, client, plan.Fingerprint, default));
+        Assert.That(reserved, Is.True);
+    }
+
+    [Test]
+    public async Task NewStatMustNotDisplaceAnOmittedStat()
+    {
+        var state = StatsOnly.Replace("\"19\":", "\"15\":").Replace("Runs", "Omitted");
+        using var client = Client(request =>
+        {
+            switch (request.RequestUri!.AbsolutePath)
+            {
+                case "/achievements/ajaxgetappinfo/123": return Task.FromResult(App);
+                case "/achievements/ajaxgetstatsschema/123": return Task.FromResult(state);
+                case "/apps/stats/123": return Task.FromResult("""<span id="max_statid_used">18</span>""");
+                case "/apps/newstat/123": return Task.FromResult("""{"maxstatid":19,"stat":{"stat_id":19,"name":"stat_19"}}""");
+                case "/apps/savestat/123":
+                    state = StatsOnly;
+                    return Task.FromResult("""{"saved":true,"stat":{"stat_id":19,"name":"Runs"}}""");
+                default: throw new AssertionException("Must stop before adding the achievement");
+            }
+        });
+        var plan = new DefinitionPlan(Package, await client.ReadEditorAsync(default));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => SyncCommand.RunAsync(plan, client, plan.Fingerprint, default));
+        Assert.That(error!.Message, Does.Contain("records or metadata"));
+    }
+
+    [TestCase("other")]
+    [TestCase("")]
+    public async Task UnsupportedProgressNeverCountsAsAnIdenticalLink(string operation)
+    {
+        using var client = Client(request => Task.FromResult(request.RequestUri!.AbsolutePath.Contains("ajaxgetappinfo")
+            ? App : Populated.Replace("statvalue", operation)));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.ReadEditorAsync(default));
+        Assert.That(error!.Message, Does.Contain("progress expression"));
+    }
+
+    [TestCase("""{"success":1,"statid":20,"bitid":0}""")]
+    [TestCase("""{"success":1,"statid":20}""")]
+    [TestCase("""{"success":1,"statid":20,"bitid":32}""")]
+    [TestCase("""{"success":1,"bitid":1}""")]
+    [TestCase("""{"success":1,"statid":20,"bitid":1}""")]
+    public async Task MissingOrReusedSlotAndLostOmittedRowStopTheBatch(string response)
+    {
+        var writes = 0;
+        using var client = Client(request =>
+        {
+            if (request.Method == HttpMethod.Post)
+            {
+                writes++;
+                return Task.FromResult(response);
+            }
+
+            // Even a valid new slot must not replace the omitted achievement.
+            var lost = Populated.Replace("\"0\":{\"name\":\"TEN\"", "\"1\":{\"name\":\"FIRST\"");
+            return Task.FromResult(request.RequestUri!.AbsolutePath.Contains("ajaxgetappinfo")
+                ? App : writes == 0 ? Populated : lost);
+        });
+        var row = Package.Achievements[0];
+        var package = Package with { Achievements = [row with { ApiName = "FIRST" }, row with { ApiName = "SECOND" }] };
+        var plan = new DefinitionPlan(package, await client.ReadEditorAsync(default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => SyncCommand.RunAsync(plan, client, plan.Fingerprint, default));
+        Assert.That(writes, Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task RefusesToApplyAPlanToADifferentClient()
     {
         using var client = Client(_ => throw new AssertionException("Unexpected request for another app"));
-        var plan = new DefinitionPlan(Package with { AppId = 234 }, new SteamworksDraft(234, 100, [], [], []));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => client.AddDefinitionsAsync(plan, default));
+        var editor = new EditorState(new(234, JsonDocument.Parse("""{"stats":[]}""").RootElement,
+            JsonDocument.Parse("""{"max_achievements":100}""").RootElement));
+        var plan = new DefinitionPlan(Package with { AppId = 234 }, editor);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SyncCommand.RunAsync(plan, client, plan.Fingerprint, default));
     }
 }

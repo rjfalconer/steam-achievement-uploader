@@ -63,6 +63,19 @@ public class DefinitionPlanTests
     }
 
     [Test]
+    public void UpdateDoesNotAllowStatChangesCaseOnlyRenamesOrInvalidLinks()
+    {
+        var draft = Empty with { Stats = [Counter], Achievements = [Achievement] };
+        var stat = Desired with { Stats = [Counter with { Default = 2 }] };
+        var renamed = Desired with { Achievements = [Achievement with { ApiName = "play" }] };
+        var broken = Desired with { Achievements = [Achievement with { ProgressStat = "Other" }] };
+        foreach (var source in new[] { stat, renamed, broken })
+        {
+            Assert.That(new DefinitionPlan(source, draft, update: true).Conflicts, Is.Not.Empty);
+        }
+    }
+
+    [Test]
     public void CountsArchivedAndOmittedAchievementsTowardsTheLimit()
     {
         var draft = Empty with

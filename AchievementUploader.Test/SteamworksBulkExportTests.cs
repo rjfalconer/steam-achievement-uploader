@@ -135,17 +135,34 @@ public class SteamworksBulkExportTests
     }
 
     [Test]
-    public void RejectsCaseOnlyIconFilenameCollisions()
+    public void RejectsCaseOnlyNameCollisionsEvenWithoutIcons()
     {
         var achievements = new Achievement[]
         {
-            new() { Id = "ACH_WIN", IconPath = "icon.png" },
-            new() { Id = "ach_win", IconPath = "icon.png" },
+            new() { Id = "ACH_WIN" },
+            new() { Id = "ach_win" },
         };
 
         var exception = Assert.Throws<InvalidDataException>(() => SteamworksBulkExport.Write(480, achievements, "output"));
 
-        Assert.That(exception.Message, Does.Contain("unique icon filename"));
+        Assert.That(exception.Message, Does.Contain("unique API name"));
+    }
+
+    [TestCase("123456-achievements-definitions.csv", null, null)]
+    [TestCase("definitions.csv", "123456-achievements-localisation.csv", null)]
+    [TestCase("definitions.csv", null, "123456-achievement-sets-localisation.csv")]
+    public void RefusesToRelabelExportsForAnotherApp(string definitions, string? localisation, string? sets)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var output = Path.Combine(directory.FullName, "output");
+            var error = Assert.Throws<InvalidDataException>(() =>
+                SteamworksBulkExport.WriteNative(123, definitions, output, localisation, sets));
+            Assert.That(error!.Message, Does.Contain("different AppID"));
+            Assert.That(Directory.Exists(output), Is.False);
+        }
+        finally { directory.Delete(); }
     }
 
     [Test]
