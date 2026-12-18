@@ -17,7 +17,9 @@ With the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webvi
 
 SAU verifies access to the AppID and saves the AppID and two session values under `%LOCALAPPDATA%\SteamAchievementUploader\Sessions`. Windows protects the file for your user account. SAU checks the AppID locally. The session still carries your account’s Steamworks permissions.
 
-Run `login` again to renew an expired session. `dotnet run -- logout --app-id 123456` forgets only that app’s local copy. It leaves your browser signed in.
+Run `login` again if Steamworks requires sign-in. For HTTP 403, check the account’s permissions for the AppID. After a timeout, rate limit, or server error such as HTTP 504, keep the saved session and try a fresh preview later. If a save was interrupted, inspect the draft first.
+
+`dotnet run -- logout --app-id 123456` forgets only that app’s local copy. It leaves your browser signed in.
 
 ### Build agents and other platforms
 

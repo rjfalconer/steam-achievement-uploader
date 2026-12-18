@@ -74,6 +74,14 @@ internal sealed class SteamworksSignIn : Form
             };
             browser.NavigationCompleted += (_, args) =>
             {
+                if (args.HttpStatusCode >= 400)
+                {
+                    _save.Enabled = false;
+                    _status.Text = SteamworksPortal.HttpError(args.HttpStatusCode, _appId);
+                    Console.Error.WriteLine(_status.Text);
+                    return;
+                }
+
                 _save.Enabled = args.IsSuccess && Allowed(browser.Source) && new Uri(browser.Source).IdnHost == Partner;
                 if (_save.Enabled) Console.WriteLine("Steamworks page ready. Sign in, then select Use this session.");
                 _status.Text = args.IsSuccess
@@ -110,6 +118,13 @@ internal sealed class SteamworksSignIn : Form
             var cookies = await browser.CookieManager.GetCookiesAsync(_editor.AbsoluteUri);
             var id = cookies.SingleOrDefault(c => c.Name == "sessionid")?.Value;
             var secure = cookies.SingleOrDefault(c => c.Name == "steamLoginSecure" && c.IsSecure)?.Value;
+            if (id is null || secure is null)
+            {
+                _status.Text = "Complete Steam sign-in, then select Use this session.";
+                _save.Enabled = true;
+                return;
+            }
+
             var session = PortalSession.Create(_appId, id, secure, "Sign in to Steamworks first.");
             using var client = new SteamApiClient(session);
             await client.VerifyAppAsync(_lifetime.Token);
@@ -120,12 +135,23 @@ internal sealed class SteamworksSignIn : Form
         catch (Exception) when (_lifetime.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            _status.Text = ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException
-                ? "Could not save the session. Check access to local app data."
-                : "Could not verify access. Complete Steam sign-in, check the AppID, and try again.";
+            _status.Text = VerificationError(ex, _appId);
+            Console.Error.WriteLine(_status.Text);
             _save.Enabled = true;
         }
     }
+
+    internal static string VerificationError(Exception error, uint appId) => error switch
+    {
+        HttpRequestException { HttpRequestError: HttpRequestError.UserAuthenticationError } =>
+            "Steamworks requires sign-in before you can save this session.",
+        HttpRequestException { StatusCode: { } status } => SteamworksPortal.HttpError((int)status, appId),
+        HttpRequestException => "Could not reach Steamworks. Check your connection and try again later.",
+        OperationCanceledException => "The Steamworks request timed out. Try again later.",
+        IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException =>
+            "Could not save the session. Check access to local app data.",
+        _ => $"Could not verify access to AppID {appId}. Check the Steamworks portal."
+    };
 
     protected override void Dispose(bool disposing)
     {

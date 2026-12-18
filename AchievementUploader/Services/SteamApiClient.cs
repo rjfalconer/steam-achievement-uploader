@@ -65,7 +65,9 @@ internal sealed class SteamApiClient : IDisposable
     internal async Task<int> ReadMaxStatIdAsync(CancellationToken token)
     {
         // The stat editor supplies this allocation cursor, which can exceed the last visible ID.
-        var page = await _httpClient.GetStringAsync($"apps/stats/{_session.AppId}", token);
+        using var response = await _httpClient.GetAsync($"apps/stats/{_session.AppId}", token);
+        CheckResponse(response);
+        var page = await response.Content.ReadAsStringAsync(token);
         var match = Regex.Match(page, """\bid\s*=\s*["']max_statid_used["'][^>]*>\s*([0-9]+)\s*<""",
             RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
         if (!match.Success || !int.TryParse(match.Groups[1].Value, CultureInfo.InvariantCulture, out var maxId))
@@ -183,19 +185,39 @@ internal sealed class SteamApiClient : IDisposable
         await RequestAsync("images/uploadachievement", form, token);
     }
 
+    private void CheckResponse(HttpResponseMessage response)
+    {
+        if (response.IsSuccessStatusCode) return;
+
+        var code = (int)response.StatusCode;
+        if (code == 401 || (code is 301 or 302 or 303 or 307 or 308 && IsSignInRedirect(response.Headers.Location)))
+        {
+            throw new HttpRequestException(HttpRequestError.UserAuthenticationError,
+                $"Steamworks requires sign-in (HTTP {code}). For a saved login, run login --app-id {AppId}.",
+                statusCode: response.StatusCode);
+        }
+
+        throw new HttpRequestException(SteamworksPortal.HttpError(code, AppId), null, response.StatusCode);
+    }
+
+    private bool IsSignInRedirect(Uri? location) =>
+        location is not null && Uri.TryCreate(_httpClient.BaseAddress, location, out var uri) &&
+        uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort && uri.UserInfo.Length == 0 &&
+        (uri.IdnHost == "login.steampowered.com" ||
+         (uri.IdnHost == _httpClient.BaseAddress!.IdnHost && uri.AbsolutePath.TrimEnd('/') == "/login"));
+
     private async Task<JsonElement> RequestAsync(string path, HttpContent? form, CancellationToken token,
         bool requireSuccess = true)
     {
         using var response = form is null
             ? await _httpClient.GetAsync(path, token)
             : await _httpClient.PostAsync(path, form, token);
-        if ((int)response.StatusCode is >= 300 and < 400 or 401 or 403 ||
-            response.Content.Headers.ContentType?.MediaType == "text/html")
+        CheckResponse(response);
+        if (string.Equals(response.Content.Headers.ContentType?.MediaType, "text/html", StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidDataException($"Check access to AppID {_session.AppId} and renew the Steamworks session. For a saved login, run login --app-id {_session.AppId}.");
+            throw new InvalidDataException("Steamworks returned an unexpected HTML page instead of JSON. Check the portal and try again later.");
         }
 
-        response.EnsureSuccessStatusCode();
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(token);
         if (result.ValueKind != JsonValueKind.Object ||
             ((requireSuccess || result.TryGetProperty("success", out _)) && result.RequiredInt("success") != 1) ||
