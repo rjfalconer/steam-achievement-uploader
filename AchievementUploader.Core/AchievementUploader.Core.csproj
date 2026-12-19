@@ -9,6 +9,8 @@
   <ItemGroup>
     <PackageReference Include="CsvHelper" Version="34.1.0" />
     <PackageReference Include="Magick.NET-Q16-AnyCPU" Version="15.1.1" />
+    <InternalsVisibleTo Include="AchievementUploader" />
+    <InternalsVisibleTo Include="AchievementUploader.Test" />
   </ItemGroup>
 
 </Project>

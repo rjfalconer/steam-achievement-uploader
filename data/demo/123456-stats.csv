@@ -1,0 +1,3 @@
+api_name,permission,increment_only,min,max,default,display_name
+Laps,GameServer,true,0,,0,Laps completed
+Wins,GameServer,true,0,,0,Races won

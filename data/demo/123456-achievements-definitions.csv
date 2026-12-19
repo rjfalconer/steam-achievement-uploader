@@ -1,0 +1,3 @@
+api_name,setid,permission,spoiler,archived,progress_stat_name,progress_stat_min,progress_stat_max
+TEN_LAPS,,GameServer,false,false,Laps,0,10
+FIRST_WIN,,GameServer,false,false,Wins,0,1
